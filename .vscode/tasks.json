@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Android: Nastavit podpis vydania",
+      "type": "shell",
+      "command": "env -u GH_TOKEN -u GITHUB_TOKEN GH_PROMPT_DISABLED=1 GH_BROWSER=true gh auth login --web --git-protocol https && env -u GH_TOKEN -u GITHUB_TOKEN bash scripts/build/android/setup-signing.sh",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "presentation": {
+        "focus": true,
+        "panel": "dedicated",
+        "reveal": "always"
+      },
+      "problemMatcher": []
+    }
+  ]
+}
