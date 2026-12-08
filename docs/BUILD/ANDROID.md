@@ -47,6 +47,8 @@ The build produces a debug-signed `build/android-arm64/GeneralsVanguard-arm64.ap
 
 The repository owner creates and backs up one PKCS12 key using alias `vanguard-android`. Use the same key for each official release.
 
+On a trusted Linux terminal or GitHub Codespace, sign in with GitHub CLI as the repository owner and run `scripts/build/android/setup-signing.sh`. It generates a key outside the repo, sets the two Actions secrets and certificate fingerprint, and refuses to replace an existing release signing identity. Back up both files listed by the script before deleting the environment. The manual setup below is also available.
+
 ```sh
 keytool -genkeypair -keystore vanguard-android.p12 -storetype PKCS12 \
   -alias vanguard-android -keyalg RSA -keysize 3072 -validity 10000
