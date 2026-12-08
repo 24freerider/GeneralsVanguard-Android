@@ -25,12 +25,14 @@ adb logcat -c
 adb shell am start -W -n "$package/.SetupActivity"
 
 for ((attempt=0; attempt<30; attempt++)); do
-    if adb logcat -d -s SDL | grep 'Vanguard is entering GameMain' >/dev/null; then
+    # SDL3's native logger uses SDL/<category>. The bare SDL tag comes
+    # from the Java activity and cannot contain this engine checkpoint.
+    if adb logcat -d -s SDL/APP | grep -F 'Vanguard is entering GameMain' >/dev/null; then
         echo 'Android import screen and native SDL/Vulkan startup passed.'
         exit 0
     fi
     sleep 2
 done
 adb logcat -d -b crash
-adb logcat -d -s SDL AndroidRuntime linker libc DEBUG SurfaceFlinger
+adb logcat -d -s SDL SDL/APP SDL/VIDEO AndroidRuntime linker libc DEBUG SurfaceFlinger
 exit 1
