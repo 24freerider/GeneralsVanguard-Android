@@ -798,8 +798,11 @@ static void SDL3_ApplyWindowModeForRenderConfig(Bool windowed, Int renderWidth, 
 	if (!TheSDL3Window) return;
 
 #ifdef __ANDROID__
-	// The SDL activity owns the Android surface in fullscreen.
-	SDL_SetWindowFullscreen(TheSDL3Window, true);
+	// Activity immersive mode controls the Android window. Game resolution
+	// selects the render size, while WSI follows the activity's actual surface.
+	(void)windowed;
+	(void)renderWidth;
+	(void)renderHeight;
 #else
 	if (!windowed) {
 		if (!SDL_SetWindowFullscreen(TheSDL3Window, false)) {

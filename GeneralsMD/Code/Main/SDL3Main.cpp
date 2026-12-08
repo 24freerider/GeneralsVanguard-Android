@@ -830,7 +830,10 @@ int main(int argc, char* argv[])
 		windowFlags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #endif
 #ifdef __ANDROID__
-		windowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN;
+		// GameActivity owns immersive mode. SDL's Android fullscreen request
+		// synchronously waits for a Java surface resize during window creation.
+		windowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE;
+		SDL_Log("Vanguard is creating the Android Vulkan window");
 #endif
 		TheSDL3Window = SDL_CreateWindow(
 			"Command & Conquer Generals: Zero Hour",
@@ -841,6 +844,7 @@ int main(int argc, char* argv[])
 		if (!TheSDL3Window) {
 			fprintf(stderr, "FATAL: Failed to create SDL3 window: %s\n", SDL_GetError());
 #ifdef __ANDROID__
+			SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "Android window creation failed: %s", SDL_GetError());
 			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Generals Vanguard",
 			                         SDL_GetError(), nullptr);
 #endif
