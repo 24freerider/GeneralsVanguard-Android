@@ -981,9 +981,19 @@ static void buildFilteredResolutions(Bool windowed)
 	DX8Wrapper::GetNativeDisplaySize(nativeW, nativeH, density);
 
 #ifdef __ANDROID__
-	const bool hasNativeMode = nativeW > 0 && nativeH > 0;
-	s_filteredResolutions.push_back({hasNativeMode ? nativeW : DEFAULT_DISPLAY_WIDTH,
-		hasNativeMode ? nativeH : DEFAULT_DISPLAY_HEIGHT, DEFAULT_DISPLAY_BIT_DEPTH});
+	if (nativeW > 0 && nativeH > 0) {
+		// Keep the panel's aspect ratio at every quality level so options and
+		// input coordinates use the same presentation geometry.
+		for (const Int height : {600, 720, 900, 1080}) {
+			if (height < nativeH) {
+				const Int width = Int((int64_t(nativeW) * height + nativeH / 2) / nativeH);
+				s_filteredResolutions.push_back({width, height, DEFAULT_DISPLAY_BIT_DEPTH});
+			}
+		}
+		s_filteredResolutions.push_back({nativeW, nativeH, DEFAULT_DISPLAY_BIT_DEPTH});
+	} else {
+		s_filteredResolutions.push_back({DEFAULT_DISPLAY_WIDTH, DEFAULT_DISPLAY_HEIGHT, DEFAULT_DISPLAY_BIT_DEPTH});
+	}
 #else
 	const RenderDeviceDescClass &devDesc = WW3D::Get_Render_Device_Desc(0);
 	const DynamicVectorClass<ResolutionDescClass> &resolutions = devDesc.Enumerate_Resolutions();

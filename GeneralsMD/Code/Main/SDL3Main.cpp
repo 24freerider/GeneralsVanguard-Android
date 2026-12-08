@@ -761,6 +761,7 @@ int main(int argc, char* argv[])
 #endif
 #ifdef __ANDROID__
 		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
 #endif
 		// Do not minimise on focus loss: the "auto" default minimises exclusive fullscreen on Cocoa, so alt-tab dropped the
 		// window out of fullscreen, rebuilt the backbuffer at the wrong size and left the cursor grabbed to the small window.
@@ -795,8 +796,17 @@ int main(int argc, char* argv[])
 		// Load Vulkan library for DXVK DirectX8→Vulkan translation
 		fprintf(stderr, "INFO: Loading Vulkan library...\n");
 		if (!SDL_Vulkan_LoadLibrary(nullptr)) {
+#ifdef __ANDROID__
+			const std::string error = SDL_GetError();
+			SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "Vulkan initialization failed: %s", error.c_str());
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Generals Vanguard requires Vulkan",
+			                         error.c_str(), nullptr);
+			SDL_Quit();
+			return 1;
+#else
 			fprintf(stderr, "WARNING: Failed to load Vulkan: %s\n", SDL_GetError());
 			fprintf(stderr, "WARNING: Continuing without Vulkan (may use software rendering)\n");
+#endif
 		}
 #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
 		// Which MoltenVK SDL got (see the SDL_HINT_VULKAN_LIBRARY note
