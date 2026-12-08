@@ -1,4 +1,8 @@
-# Generals Vanguard
+# Generals Vanguard Android
+
+Native ARM64 port of Generals Vanguard 0.9.93 for Android. See the [Android build and installation guide](docs/BUILD/ANDROID.md), [GitHub Releases](https://github.com/24freerider/GeneralsVanguard-Android/releases), and the [Android build workflow](https://github.com/24freerider/GeneralsVanguard-Android/actions/workflows/android-arm64.yml). **Bring your own Zero Hour game data.** Android graphics and desktop cross-play are pending physical device verification.
+
+## Upstream project
 
 **Command & Conquer: Generals - Zero Hour on Windows, Linux, macOS and iPad. One online match, up to 32 players, a 60 Hz
 simulation.**

@@ -2,7 +2,26 @@
 
 Thank you for helping. This page explains how a change gets from a pull request into a release.
 
-## How this repository works
+## Android port contributions
+
+Keep Android packaging, the SDL activity and dependency patches in `android/`, `scripts/build/android/` and `Patches/`. Include the device model, Android version, GPU and driver, engine revision and applicable SimID values when reporting a problem. Keep retail game files and signing credentials out of commits, test logs and attachments.
+
+Repository collaborators can push directly to `main` with write access. Other contributors can submit pull requests. The upstream contribution process is described below.
+
+### Sync upstream
+
+```sh
+git remote add upstream https://github.com/wh1ter0se69/GeneralsVanguard.git
+git fetch upstream --tags
+git switch main
+git pull --ff-only origin main
+git merge upstream/main
+git submodule update --init references/fbraz3-dxvk
+```
+
+Add the `upstream` remote once per checkout. Record the new upstream commit in the Android guide, verify the Android build, and push the merge. A merge keeps the original commit IDs and prior Android history; verify desktop peers against the same Android repository commit after each update.
+
+## How the upstream repository works
 
 This repository holds the source of each published release. Development happens in a separate repository, and every
 release adds one snapshot commit here. A pull request is therefore not merged as it is:
