@@ -23,10 +23,16 @@ if(SAGE_USE_SDL3)
     set(SDL3_URL "https://github.com/libsdl-org/SDL/releases/download/release-${SDL3_VERSION}/SDL3-${SDL3_VERSION}.tar.gz")
     set(SDL3_URL_HASH "SHA256=ef39a2e3f9a8a78296c40da701967dd1b0d0d6e267e483863ce70f8a03b4050c")
     
+    if(ANDROID)
+        set(_sdl3_patch PATCH_COMMAND "${CMAKE_COMMAND}" "-DSOURCE=<SOURCE_DIR>"
+            "-DPATCH=${CMAKE_CURRENT_LIST_DIR}/../Patches/sdl3-android-surface.patch"
+            -P "${CMAKE_CURRENT_LIST_DIR}/apply-dependency-patch.cmake")
+    endif()
     FetchContent_Declare(
         SDL3
         URL ${SDL3_URL}
         URL_HASH ${SDL3_URL_HASH}
+        ${_sdl3_patch}
     )
     
     # Configure SDL3 build options

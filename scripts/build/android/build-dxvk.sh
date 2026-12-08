@@ -21,6 +21,11 @@ git -C "$dxvk_src" checkout --detach "$revision"
 git -C "$dxvk_src" -c submodule.subprojects/libdisplay-info.url=https://github.com/doitsujin/libdisplay-info.git \
     submodule update --init
 
+for patch in dxvk-android-wsi.patch dxvk-android-shaders.patch; do
+    cmake "-DSOURCE=$dxvk_src" "-DPATCH=$root/Patches/$patch" \
+        -P "$root/cmake/apply-dependency-patch.cmake"
+done
+
 # Android's APK packager accepts shared libraries with unversioned .so filenames.
 # Use those filenames as ELF SONAMEs too, so Bionic can resolve sibling libraries.
 if git -C "$dxvk_src" diff --quiet -- meson.build; then
