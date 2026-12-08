@@ -1,0 +1,19 @@
+<resources>
+    <string name="step1">Krok 1: vaše súbory Zero Hour</string>
+    <string name="step1_done">Krok 1: súbory Zero Hour ✓</string>
+    <string name="step2">Krok 2: ZIP s dátami Vanguardu (gxreq_….zip, prípadne aj gxopt_….zip a gxmdl_….zip)</string>
+    <string name="step2_done">Krok 2: dáta Vanguardu ✓ %1$s</string>
+    <string name="play">Hrať</string>
+    <string name="play_offline">Hrať bez dát Vanguardu (len offline)</string>
+    <string name="import_data">Načítať hru zo ZIP</string>
+    <string name="import_folder">Vybrať priečinok Zero Hour</string>
+    <string name="update_data">Pridať ZIP s dátami Vanguardu</string>
+    <string name="manage_data_short">Dáta Vanguardu</string>
+    <string name="manage_data_long">Pridať alebo aktualizovať dáta Vanguardu</string>
+    <string name="select_data">Vyberte priečinok Zero Hour, v ktorom je INIZH.big a ostatné .big súbory, alebo ZIP s jeho obsahom.</string>
+    <string name="manage_data">Teraz pridajte ZIP s dátami Vanguardu z tej istej verzie, akú majú hráči na PC. Naraz môžete vybrať viac ZIPov.</string>
+    <string name="ready">Všetko je pripravené. Pri novej verzii Vanguardu sem pridajte jej dátový ZIP (podržte ikonu aplikácie, Dáta Vanguardu).</string>
+    <string name="importing">Načítavam… môže to trvať pár minút.</string>
+    <string name="import_failed">Načítanie zlyhalo. %1$s</string>
+    <string name="update_done">Pridané ZIP súbory: %1$d.</string>
+</resources>

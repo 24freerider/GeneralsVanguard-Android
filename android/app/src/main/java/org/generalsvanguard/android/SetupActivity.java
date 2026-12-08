@@ -33,6 +33,9 @@ public final class SetupActivity extends Activity {
     private Button selectFolder;
     private Button update;
     private Button play;
+    private Button playOffline;
+    private TextView step1;
+    private TextView step2;
 
     @Override
     public void onCreate(Bundle state) {
@@ -41,7 +44,7 @@ public final class SetupActivity extends Activity {
         Intent intent = getIntent();
         List<Uri> shared = sharedZips(intent);
         boolean manage = ACTION_MANAGE_DATA.equals(intent.getAction()) || !shared.isEmpty();
-        if (!manage && hasGameData()) {
+        if (!manage && hasGameData() && hasVanguardData()) {
             openGame();
             return;
         }
@@ -51,7 +54,9 @@ public final class SetupActivity extends Activity {
         layout.setGravity(Gravity.CENTER_HORIZONTAL);
         int inset = (int) (24 * getResources().getDisplayMetrics().density);
         layout.setPadding(inset, inset * 2, inset, inset);
-        setContentView(layout);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(layout);
+        setContentView(scroll);
 
         TextView title = new TextView(this);
         title.setText(R.string.app_name);
@@ -63,26 +68,39 @@ public final class SetupActivity extends Activity {
         status.setPadding(0, inset, 0, inset);
         layout.addView(status);
 
-        play = button(layout, R.string.play, v -> openGame());
+        // Step 1: the player's own Zero Hour files.
+        step1 = heading(layout, inset);
+        selectFolder = button(layout, R.string.import_folder, v -> startActivityForResult(
+            new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_GAME_FOLDER));
+        select = button(layout, R.string.import_data, v -> startActivityForResult(
+            new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip"), PICK_GAME_DATA));
 
+        // Step 2: the Vanguard data ZIPs of the release desktop players run.
+        step2 = heading(layout, inset);
         update = button(layout, R.string.update_data, v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/zip")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_UPDATE));
 
-        select = button(layout, R.string.import_data, v -> startActivityForResult(
-            new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("application/zip"), PICK_GAME_DATA));
-
-        selectFolder = button(layout, R.string.import_folder, v -> startActivityForResult(
-            new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_GAME_FOLDER));
+        // Step 3.
+        play = button(layout, R.string.play, v -> openGame());
+        playOffline = button(layout, R.string.play_offline, v -> openGame());
 
         showStatus(null);
         if (!shared.isEmpty()) {
             startImport(PICK_UPDATE, shared);
         }
+    }
+
+    private TextView heading(LinearLayout layout, int inset) {
+        TextView text = new TextView(this);
+        text.setTextSize(18);
+        text.setPadding(0, inset, 0, inset / 3);
+        layout.addView(text);
+        return text;
     }
 
     private Button button(LinearLayout layout, int text, android.view.View.OnClickListener listener) {
@@ -95,6 +113,11 @@ public final class SetupActivity extends Activity {
 
     private boolean hasGameData() {
         return GameDataImporter.hasGameData(getFilesDir().toPath().resolve("GameData"));
+    }
+
+    /** Vanguard data is in place once its patch folder holds an archive. */
+    private boolean hasVanguardData() {
+        return GameDataImporter.hasVanguardData(getFilesDir().toPath().resolve("GameData"));
     }
 
     /** ZIPs handed to the app with "Open with" or "Share". */
@@ -141,12 +164,19 @@ public final class SetupActivity extends Activity {
     private void showStatus(String message) {
         boolean busy = importer != null;
         boolean ready = hasGameData();
-        play.setEnabled(!busy && ready);
-        update.setEnabled(!busy && ready);
+        boolean vanguard = ready && hasVanguardData();
+        step1.setText(getString(ready ? R.string.step1_done : R.string.step1));
+        step2.setText(vanguard ? getString(R.string.step2_done,
+            GameDataImporter.importedZips(getFilesDir().toPath().resolve("GameData"))) :
+            getString(R.string.step2));
         select.setEnabled(!busy && !ready);
         selectFolder.setEnabled(!busy && !ready);
+        update.setEnabled(!busy && ready);
+        play.setEnabled(!busy && vanguard);
+        playOffline.setVisibility(ready && !vanguard ? android.view.View.VISIBLE : android.view.View.GONE);
+        playOffline.setEnabled(!busy);
         status.setText(busy ? getString(R.string.importing) : message != null ? message :
-            getString(ready ? R.string.manage_data : R.string.select_data));
+            getString(!ready ? R.string.select_data : vanguard ? R.string.ready : R.string.manage_data));
     }
 
     @Override
@@ -186,6 +216,7 @@ public final class SetupActivity extends Activity {
                         try (InputStream source = open(uri)) {
                             GameDataImporter.updateFromZip(source, storage);
                         }
+                        GameDataImporter.recordZip(storage, displayName(uri));
                     }
                 }
             } catch (IOException | SecurityException error) {
@@ -200,7 +231,7 @@ public final class SetupActivity extends Activity {
                     return;
                 }
                 if (message == null && !updated) {
-                    openGame();
+                    showStatus(null); // Zero Hour imported: continue with step 2.
                 } else {
                     showStatus(message != null ? message :
                         getString(R.string.update_done, uris.size()));
@@ -209,6 +240,18 @@ public final class SetupActivity extends Activity {
         }, "game-data-import");
         showStatus(null);
         importer.start();
+    }
+
+    private String displayName(Uri uri) {
+        try (android.database.Cursor cursor = getContentResolver().query(uri,
+                new String[] {android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getString(0);
+            }
+        } catch (RuntimeException error) {
+            Log.w("Vanguard", "No display name for " + uri, error);
+        }
+        return uri.getLastPathSegment();
     }
 
     private InputStream open(Uri uri) throws IOException {

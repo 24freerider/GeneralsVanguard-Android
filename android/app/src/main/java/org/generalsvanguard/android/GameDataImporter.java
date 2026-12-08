@@ -36,6 +36,43 @@ final class GameDataImporter {
         }
     }
 
+    static final String IMPORT_LOG = ".vanguard-zips.txt";
+
+    /** TRUE when GameData holds a GeneralsXPatch folder (any letter case) with a .big archive. */
+    static boolean hasVanguardData(Path data) {
+        try {
+            Path patch = existingChild(data, "GeneralsXPatch");
+            if (!Files.isDirectory(patch)) {
+                return false;
+            }
+            try (Stream<Path> files = Files.list(patch)) {
+                return files.anyMatch(f -> f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".big"));
+            }
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
+    /** The names of the Vanguard ZIPs added so far, for the setup screen. */
+    static String importedZips(Path data) {
+        try {
+            return String.join(", ", Files.readAllLines(data.resolve(IMPORT_LOG)));
+        } catch (IOException error) {
+            return "";
+        }
+    }
+
+    static synchronized void recordZip(Path privateStorage, String name) throws IOException {
+        if (name == null || name.isEmpty()) {
+            return;
+        }
+        Path log = privateStorage.resolve("GameData").resolve(IMPORT_LOG);
+        List<String> names = Files.exists(log) ? new ArrayList<>(Files.readAllLines(log)) : new ArrayList<>();
+        names.remove(name);
+        names.add(name);
+        Files.write(log, names);
+    }
+
     static void importZip(InputStream source, Path privateStorage) throws IOException {
         importData(privateStorage, "Place INIZH.big at the root of the ZIP.",
             staging -> unzip(source, staging));
