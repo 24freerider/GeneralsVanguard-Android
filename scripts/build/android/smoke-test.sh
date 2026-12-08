@@ -31,5 +31,6 @@ for ((attempt=0; attempt<30; attempt++)); do
     fi
     sleep 2
 done
-adb logcat -d -s SDL AndroidRuntime linker libc DEBUG
+adb logcat -d -b crash
+adb logcat -d -s SDL AndroidRuntime linker libc DEBUG SurfaceFlinger
 exit 1

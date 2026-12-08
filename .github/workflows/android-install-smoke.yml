@@ -2,8 +2,15 @@ name: Android installation smoke test
 
 on:
   workflow_call:
+  workflow_dispatch:
+    inputs:
+      apk-run:
+        description: Workflow run ID with an Android ARM64 test APK
+        required: true
+        type: string
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -16,6 +23,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: GeneralsVanguard-arm64
+          github-token: ${{ inputs.apk-run && github.token || '' }}
+          run-id: ${{ inputs.apk-run || github.run_id }}
       - name: Enable KVM for the Android emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -28,5 +37,5 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
           script: scripts/build/android/smoke-test.sh GeneralsVanguard-arm64.apk
