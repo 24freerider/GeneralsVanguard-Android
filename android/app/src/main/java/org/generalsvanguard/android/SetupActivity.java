@@ -67,7 +67,9 @@ public final class SetupActivity extends Activity {
     }
 
     private void openGame() {
-        startActivity(new Intent(this, GameActivity.class));
+        Intent game = new Intent(this, GameActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(game);
         finish();
     }
 
