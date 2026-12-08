@@ -24,8 +24,17 @@ install -m 644 "$build/_deps/openal_soft-src/COPYING" "$build/apk-assets/OpenAL-
 install -m 644 "$root/android/THIRD_PARTY_ANDROID.txt" "$build/apk-assets/"
 install -m 644 "$root/THIRD_PARTY_NOTICES.txt" "$build/apk-assets/THIRD_PARTY_NOTICES.txt"
 
-gradle -p "$root/android" "-PvanguardNativeBuild=$build" assembleDebug --no-daemon --console=plain
+gradle_options=("-PvanguardNativeBuild=$build" --no-daemon --console=plain)
+if [[ -n ${VANGUARD_VERSION_CODE:-} ]]; then
+    gradle_options+=("-PvanguardVersionCode=$VANGUARD_VERSION_CODE")
+fi
+if [[ -n ${VANGUARD_VERSION_NAME:-} ]]; then
+    gradle_options+=("-PvanguardVersionName=$VANGUARD_VERSION_NAME")
+fi
+gradle -p "$root/android" "${gradle_options[@]}" assembleDebug assembleRelease
 install -m 644 "$root/android/app/build/outputs/apk/debug/app-debug.apk" "$build/GeneralsVanguard-arm64.apk"
+install -m 644 "$root/android/app/build/outputs/apk/release/app-release-unsigned.apk" \
+    "$build/GeneralsVanguard-arm64-unsigned.apk"
 
 tools="$ANDROID_HOME/build-tools/35.0.0"
 "$tools/apksigner" verify --verbose "$build/GeneralsVanguard-arm64.apk"

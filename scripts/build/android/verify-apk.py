@@ -12,6 +12,10 @@ REQUIRED = {
     "libc++_shared.so", "libmain.so", "libSDL3.so", "libSDL3_image.so",
     "libdxvk_d3d8.so", "libdxvk_d3d9.so", "libfreetype.so", "libgamespy.so",
 }
+LICENSE_ASSETS = {
+    "DXVK-LICENSE.txt", "FFmpeg-LGPL-2.1.txt", "LICENSE.md",
+    "OpenAL-Soft-LGPL.txt", "THIRD_PARTY_ANDROID.txt", "THIRD_PARTY_NOTICES.txt",
+}
 
 
 def main():
@@ -22,13 +26,21 @@ def main():
                       (llvm / "sysroot/usr/lib/aarch64-linux-android/28").glob("*.so"))
 
     with ZipFile(apk) as archive, tempfile.TemporaryDirectory() as temp_dir:
-        libraries = {Path(name).name: name for name in archive.namelist()
-                     if name.startswith("lib/") and name.endswith(".so")}
+        asset_files = {name.removeprefix("assets/") for name in archive.namelist()
+                       if name.startswith("assets/") and not name.endswith("/")}
+        if asset_files != LICENSE_ASSETS:
+            sys.exit(f"Unexpected or missing APK assets: {sorted(asset_files ^ LICENSE_ASSETS)}")
+        libraries = {}
+        for path in archive.namelist():
+            if not path.startswith("lib/") or path.endswith("/"):
+                continue
+            library = Path(path).name
+            if not library.endswith(".so") or path != f"lib/arm64-v8a/{library}" or library in libraries:
+                sys.exit(f"Unexpected or duplicate Android library: {path}")
+            libraries[library] = path
         if REQUIRED - libraries.keys():
             sys.exit(f"Missing packaged libraries: {sorted(REQUIRED - libraries.keys())}")
         for library, path in libraries.items():
-            if path != f"lib/arm64-v8a/{library}":
-                sys.exit(f"Unexpected APK ABI: {path}")
             extracted = archive.extract(path, temp_dir)
             report = subprocess.check_output(
                 [str(readelf), "-h", "-lW", "-d", "--dyn-syms", extracted], text=True)

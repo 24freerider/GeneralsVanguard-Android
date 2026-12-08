@@ -2,17 +2,17 @@ name: Android ARM64 APK
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
-    branches: [android-arm64-port]
-    paths-ignore: [scripts/build/android/smoke-test.sh, .github/workflows/android-install-smoke.yml]
+    branches: [main]
+    tags: ['android-v*']
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: android-arm64-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
@@ -21,6 +21,8 @@ jobs:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Fetch DXVK headers
         run: |
           git submodule update --init references/fbraz3-dxvk
@@ -41,22 +43,27 @@ jobs:
           echo "$ANDROID_HOME/cmake/3.31.5/bin" >> "$GITHUB_PATH"
           sudo apt-get update
           sudo apt-get install -y glslang-tools meson pkg-config
-      - name: Build ARM64 engine
+      - name: Cross-compile ARM64 engine
+        run: scripts/build/android/build-native.sh > android-native.log 2>&1 || { tail -200 android-native.log; exit 1; }
+      - name: Cross-compile Android DXVK
+        run: scripts/build/android/build-dxvk.sh > android-dxvk.log 2>&1 || { tail -200 android-dxvk.log; exit 1; }
+      - name: Build and verify APKs
         run: |
-          set -o pipefail
-          scripts/build/android/build-native.sh 2>&1 | tee android-native.log
-      - name: Build Android DXVK
-        run: |
-          set -o pipefail
-          scripts/build/android/build-dxvk.sh 2>&1 | tee android-dxvk.log
-      - name: Assemble and verify signed APK
-        run: |
-          set -o pipefail
-          scripts/build/android/build-apk.sh 2>&1 | tee android-apk.log
+          export VANGUARD_VERSION_CODE=$((GITHUB_RUN_NUMBER + 3))
+          if [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+            export VANGUARD_VERSION_NAME="${GITHUB_REF_NAME#android-v}"
+          fi
+          scripts/build/android/build-apk.sh
       - uses: actions/upload-artifact@v4
         with:
           name: GeneralsVanguard-arm64
           path: build/android-arm64/GeneralsVanguard-arm64.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        with:
+          name: GeneralsVanguard-arm64-unsigned
+          path: build/android-arm64/GeneralsVanguard-arm64-unsigned.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
@@ -68,5 +75,48 @@ jobs:
   install-smoke:
     needs: build
     uses: ./.github/workflows/android-install-smoke.yml
-    with:
-      apk-run: ${{ github.run_id }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/android-v')
+    needs: install-smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+      - run: sdkmanager 'ndk;27.2.12479018' 'build-tools;35.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: GeneralsVanguard-arm64-unsigned
+      - name: Sign release APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_SIGNING_PASSWORD: ${{ secrets.ANDROID_SIGNING_PASSWORD }}
+          ANDROID_SIGNING_SHA256: ${{ vars.ANDROID_SIGNING_SHA256 }}
+        run: |
+          : "${ANDROID_KEYSTORE_BASE64:?Configure the Android release keystore in GitHub Actions secrets}"
+          umask 077
+          export ANDROID_SIGNING_KEYSTORE=$(mktemp)
+          trap 'rm -f "$ANDROID_SIGNING_KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_SIGNING_KEYSTORE"
+          unset ANDROID_KEYSTORE_BASE64
+          scripts/build/android/sign-release-apk.sh \
+            GeneralsVanguard-arm64-unsigned.apk GeneralsVanguard-arm64.apk
+      - name: Publish signed Android prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum GeneralsVanguard-arm64.apk > GeneralsVanguard-arm64.apk.sha256
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Generals Vanguard Android ${GITHUB_REF_NAME#android-v}" \
+            --notes "Native ARM64 preview. Requires your own Zero Hour game data. See docs/BUILD/ANDROID.md at this tag for installation, source and verification limits." \
+            GeneralsVanguard-arm64.apk GeneralsVanguard-arm64.apk.sha256

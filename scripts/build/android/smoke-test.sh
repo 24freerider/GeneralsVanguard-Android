@@ -16,25 +16,13 @@ if ! adb shell cat "$ui_xml" | grep -i 'import game data' >/dev/null; then
     exit 1
 fi
 
-# A marker alone enables Play. It deliberately contains no retail data, so
+# A marker alone opens the game. It deliberately contains no retail data, so
 # this test ends at the native engine entry point, before assets are loaded.
 adb shell run-as "$package" mkdir -p files/GameData
 adb shell run-as "$package" touch files/GameData/INIZH.big
 adb shell am force-stop "$package"
-adb shell am start -W -n "$package/.SetupActivity"
-adb shell uiautomator dump "$ui_xml"
-play_center=$(adb shell cat "$ui_xml" | python3 -c '
-import re
-import sys
-import xml.etree.ElementTree as ET
-
-play = next(node for node in ET.parse(sys.stdin).iter("node") if node.get("text", "").casefold() == "play")
-left, top, right, bottom = map(int, re.findall(r"\d+", play.get("bounds")))
-print((left + right) // 2, (top + bottom) // 2)
-')
-read -r x y <<< "$play_center"
 adb logcat -c
-adb shell input tap "$x" "$y"
+adb shell am start -W -n "$package/.SetupActivity"
 
 for ((attempt=0; attempt<30; attempt++)); do
     if adb logcat -d -s SDL | grep 'Vanguard is entering GameMain' >/dev/null; then

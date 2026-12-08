@@ -6,7 +6,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -21,11 +20,15 @@ public final class SetupActivity extends Activity {
     private TextView status;
     private Button select;
     private Button selectFolder;
-    private Button play;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
+
+        if (GameDataImporter.hasGameData(getFilesDir().toPath().resolve("GameData"))) {
+            openGame();
+            return;
+        }
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -60,24 +63,20 @@ public final class SetupActivity extends Activity {
             new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_GAME_FOLDER));
         layout.addView(selectFolder);
 
-        play = new Button(this);
-        play.setText(R.string.start_game);
-        play.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)));
-        layout.addView(play);
-
         showStatus(null);
     }
 
+    private void openGame() {
+        startActivity(new Intent(this, GameActivity.class));
+        finish();
+    }
+
     private void showStatus(String failure) {
-        boolean ready = GameDataImporter.hasGameData(getFilesDir().toPath().resolve("GameData"));
         boolean busy = importer != null;
-        play.setVisibility(ready ? View.VISIBLE : View.GONE);
-        select.setVisibility(ready ? View.GONE : View.VISIBLE);
         select.setEnabled(!busy);
-        selectFolder.setVisibility(ready ? View.GONE : View.VISIBLE);
         selectFolder.setEnabled(!busy);
         status.setText(busy ? getString(R.string.importing) : failure != null ? failure :
-            getString(ready ? R.string.ready : R.string.select_data));
+            getString(R.string.select_data));
     }
 
     @Override
@@ -109,7 +108,9 @@ public final class SetupActivity extends Activity {
             String message = failure;
             runOnUiThread(() -> {
                 importer = null;
-                if (!isDestroyed()) {
+                if (!isDestroyed() && message == null) {
+                    openGame();
+                } else if (!isDestroyed()) {
                     showStatus(message);
                 }
             });
