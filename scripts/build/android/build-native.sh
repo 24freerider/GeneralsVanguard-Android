@@ -10,7 +10,18 @@ ndk=${ANDROID_NDK_HOME:-"$ANDROID_HOME/ndk/27.2.12479018"}
 export PKG_CONFIG_LIBDIR="$build/ffmpeg/lib/pkgconfig"
 export PKG_CONFIG_PATH=''
 
-cmake -S "$root" -B "$build" -G Ninja \
+# Report the upstream release's source id only when the port's edits to simulation-hashed
+# files are the reviewed set (scripts/build/android/simid-pin.py, android/upstream.txt).
+simid_args=()
+if pin=$(python3 "$root/scripts/build/android/simid-pin.py"); then
+    read -r -a simid_args <<< "$pin"
+    echo "SimID: pinned to the upstream release (${simid_args[*]})"
+else
+    echo "WARNING: SimID not pinned. This APK can only join peers built from this same tree." >&2
+    simid_args=(-USIMDIGEST_PIN_ZEROHOUR -USIMDIGEST_PIN_GENERALS)
+fi
+
+cmake -S "$root" -B "$build" -G Ninja "${simid_args[@]}" \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 \
     -DANDROID_STL=c++_shared -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \

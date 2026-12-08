@@ -3,11 +3,15 @@ package org.generalsvanguard.android;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -20,32 +24,44 @@ final class GameDataImporter {
     }
 
     static boolean hasGameData(Path root) {
+        return findMarker(root) != null;
+    }
+
+    private static Path findMarker(Path root) {
         try (Stream<Path> files = Files.list(root)) {
-            return files.anyMatch(file -> isGameDataMarker(file.getFileName().toString())
-                && Files.isRegularFile(file));
+            return files.filter(file -> isGameDataMarker(file.getFileName().toString())
+                && Files.isRegularFile(file)).findFirst().orElse(null);
         } catch (IOException error) {
-            return false;
+            return null;
         }
     }
 
     static void importZip(InputStream source, Path privateStorage) throws IOException {
-        importData(privateStorage, "Place INIZH.big at the root of the ZIP.", staging -> {
-            try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(source))) {
-                ZipEntry entry;
-                while ((entry = zip.getNextEntry()) != null) {
-                    Path target = staging.resolve(entry.getName().replace('\\', '/')).normalize();
-                    if (!target.startsWith(staging) || target.equals(staging)) {
-                        throw new IOException("The ZIP contains an invalid path.");
-                    }
-                    if (entry.isDirectory()) {
-                        Files.createDirectories(target);
-                    } else {
-                        Files.createDirectories(target.getParent());
-                        Files.copy(zip, target);
-                    }
-                }
+        importData(privateStorage, "Place INIZH.big at the root of the ZIP.",
+            staging -> unzip(source, staging));
+    }
+
+    /**
+     * Adds files to an existing import: a Vanguard data ZIP (gxreq_*.zip, gxopt_*.zip,
+     * gxmdl_*.zip) or a folder of loose overrides. Files with the same path are replaced,
+     * matching directory names case-insensitively as the game does.
+     */
+    static synchronized void updateFromZip(InputStream source, Path privateStorage) throws IOException {
+        Path data = privateStorage.resolve("GameData");
+        if (!hasGameData(data)) {
+            throw new IOException("Import the Zero Hour game data first.");
+        }
+        Path staging = Files.createTempDirectory(privateStorage, ".update-");
+        try {
+            unzip(source, staging);
+            Path root = contentRoot(staging);
+            if (isEmpty(root)) {
+                throw new IOException("The ZIP is empty.");
             }
-        });
+            mergeInto(root, data);
+        } finally {
+            deleteTree(staging);
+        }
     }
 
     interface DataCopy {
@@ -61,18 +77,134 @@ final class GameDataImporter {
         Path staging = Files.createTempDirectory(privateStorage, ".import-");
         try {
             dataCopy.copyTo(staging);
-            if (!hasGameData(staging)) {
+            Path root = gameDataRoot(staging);
+            if (root == null) {
                 throw new IOException(missingMarker);
             }
-            Files.move(staging, data, StandardCopyOption.ATOMIC_MOVE);
+            Files.move(root, data, StandardCopyOption.ATOMIC_MOVE);
         } finally {
-            if (Files.exists(staging)) {
-                try (Stream<Path> files = Files.walk(staging)) {
-                    Iterator<Path> entries = files.sorted(Comparator.reverseOrder()).iterator();
-                    while (entries.hasNext()) {
-                        Files.delete(entries.next());
-                    }
+            deleteTree(staging);
+        }
+    }
+
+    private static void unzip(InputStream source, Path staging) throws IOException {
+        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(source))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                Path target = staging.resolve(entry.getName().replace('\\', '/')).normalize();
+                if (!target.startsWith(staging) || target.equals(staging)) {
+                    throw new IOException("The ZIP contains an invalid path.");
                 }
+                if (entry.isDirectory()) {
+                    Files.createDirectories(target);
+                } else {
+                    Files.createDirectories(target.getParent());
+                    Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+
+    /** The staged folder holding INIZH.big: the root, or a single wrapping folder. */
+    private static Path gameDataRoot(Path staging) throws IOException {
+        Path root = staging;
+        for (int depth = 0; depth < 3; ++depth) {
+            if (hasGameData(root)) {
+                return root;
+            }
+            Path only = onlyDirectory(root);
+            if (only == null) {
+                return null;
+            }
+            root = only;
+        }
+        return null;
+    }
+
+    /** Skips folders that only wrap the content, such as gxreq_1234abcd/ around GeneralsXPatch/. */
+    private static Path contentRoot(Path staging) throws IOException {
+        Path root = staging;
+        for (int depth = 0; depth < 3; ++depth) {
+            Path only = onlyDirectory(root);
+            if (only == null || isGameFolderName(only.getFileName().toString())) {
+                return root;
+            }
+            root = only;
+        }
+        return root;
+    }
+
+    private static boolean isGameFolderName(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.equals("data") || lower.equals("generalsxpatch") || lower.equals("maps")
+            || lower.equals("window") || lower.equals("art") || lower.equals("fonts");
+    }
+
+    private static Path onlyDirectory(Path dir) throws IOException {
+        Path only = null;
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
+            for (Path entry : entries) {
+                if (!Files.isDirectory(entry) || only != null) {
+                    return null;
+                }
+                only = entry;
+            }
+        }
+        return only;
+    }
+
+    private static boolean isEmpty(Path dir) throws IOException {
+        try (Stream<Path> files = Files.walk(dir)) {
+            return files.noneMatch(Files::isRegularFile);
+        }
+    }
+
+    private static void mergeInto(Path source, Path target) throws IOException {
+        List<Path> children = new ArrayList<>();
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(source)) {
+            for (Path entry : entries) {
+                children.add(entry);
+            }
+        }
+        for (Path child : children) {
+            Path destination = existingChild(target, child.getFileName().toString());
+            if (Files.isDirectory(child)) {
+                if (Files.exists(destination) && !Files.isDirectory(destination)) {
+                    Files.delete(destination);
+                }
+                Files.createDirectories(destination);
+                mergeInto(child, destination);
+            } else {
+                if (Files.isDirectory(destination)) {
+                    throw new IOException(destination.getFileName() + " is a folder in the game data.");
+                }
+                // Same file system: the replacement is atomic, so a crash leaves the old or the new file.
+                Files.move(child, destination, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+            }
+        }
+    }
+
+    /** The entry of dir whose name equals name ignoring case, else dir/name. */
+    private static Path existingChild(Path dir, String name) throws IOException {
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
+            for (Path entry : entries) {
+                if (entry.getFileName().toString().equalsIgnoreCase(name)) {
+                    return entry;
+                }
+            }
+        }
+        return dir.resolve(name);
+    }
+
+    static void deleteTree(Path root) throws IOException {
+        if (!Files.exists(root)) {
+            return;
+        }
+        try (Stream<Path> files = Files.walk(root)) {
+            Iterator<Path> entries = files.sorted(Comparator.reverseOrder()).iterator();
+            while (entries.hasNext()) {
+                Files.delete(entries.next());
             }
         }
     }

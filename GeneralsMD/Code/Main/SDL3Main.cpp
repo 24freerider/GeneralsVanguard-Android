@@ -762,6 +762,9 @@ int main(int argc, char* argv[])
 #ifdef __ANDROID__
 		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+		// A resizable SDL window otherwise lets Android rotate the game into portrait,
+		// overriding the activity's sensorLandscape.
+		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
 		// Do not minimise on focus loss: the "auto" default minimises exclusive fullscreen on Cocoa, so alt-tab dropped the
 		// window out of fullscreen, rebuilt the backbuffer at the wrong size and left the cursor grabbed to the small window.

@@ -1,8 +1,14 @@
 <resources>
     <string name="app_name">Generals Vanguard</string>
+    <string name="play">Play</string>
     <string name="import_data">Import game data</string>
     <string name="import_folder">Import folder</string>
+    <string name="update_data">Add or update Vanguard data (ZIP)</string>
+    <string name="manage_data_short">Vanguard data</string>
+    <string name="manage_data_long">Add or update Vanguard data</string>
     <string name="select_data">Choose the Zero Hour folder containing INIZH.big, the other BIG archives, and Data, or import a ZIP of its contents.</string>
+    <string name="manage_data">To play online with PC players, add the Vanguard data ZIPs of the same release they run (gxreq_….zip, and gxopt_….zip and gxmdl_….zip if you have them). Files with the same name are replaced; your profile and saves are kept.</string>
     <string name="importing">Importing game data…</string>
     <string name="import_failed">Import failed. %1$s</string>
+    <string name="update_done">Added %1$d ZIP file(s). Tap Play.</string>
 </resources>
