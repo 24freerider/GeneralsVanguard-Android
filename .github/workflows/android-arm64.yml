@@ -51,9 +51,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y glslang-tools meson pkg-config
       - name: Cross-compile ARM64 engine
-        run: scripts/build/android/build-native.sh > android-native.log 2>&1 || { tail -200 android-native.log; exit 1; }
+        run: scripts/build/android/build-native.sh > android-native.log 2>&1 || { grep -n -A8 -E 'error:|FAILED:|undefined reference' android-native.log | head -150; tail -40 android-native.log; exit 1; }
       - name: Cross-compile Android DXVK
-        run: scripts/build/android/build-dxvk.sh > android-dxvk.log 2>&1 || { tail -200 android-dxvk.log; exit 1; }
+        run: scripts/build/android/build-dxvk.sh > android-dxvk.log 2>&1 || { grep -n -A8 -E 'error:|FAILED:|undefined reference' android-dxvk.log | head -150; tail -40 android-dxvk.log; exit 1; }
       - name: Build and verify APKs
         run: |
           export VANGUARD_VERSION_CODE=$((GITHUB_RUN_NUMBER + 3))
