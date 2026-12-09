@@ -752,12 +752,8 @@ static void getStageKey(WebGLDevice *dev, int stage, StageKey *k)
 	k->alphaOp = dev->getStageState(stage, D3DTSS_ALPHAOP);
 	k->alphaArg1 = dev->getStageState(stage, D3DTSS_ALPHAARG1) & 0x3F;
 	k->alphaArg2 = dev->getStageState(stage, D3DTSS_ALPHAARG2) & 0x3F;
-	// D3D8's documented default for ARG0 is D3DTA_CURRENT, not D3DTA_DIFFUSE
-	// (which is what a never-set 0 would otherwise decode to here).
-	const DWORD rawColorArg0 = dev->getStageState(stage, D3DTSS_COLORARG0);
-	const DWORD rawAlphaArg0 = dev->getStageState(stage, D3DTSS_ALPHAARG0);
-	k->colorArg0 = rawColorArg0 ? (unsigned)(rawColorArg0 & 0x3F) : (unsigned)D3DTA_CURRENT;
-	k->alphaArg0 = rawAlphaArg0 ? (unsigned)(rawAlphaArg0 & 0x3F) : (unsigned)D3DTA_CURRENT;
+	k->colorArg0 = dev->getStageState(stage, D3DTSS_COLORARG0) & 0x3F;
+	k->alphaArg0 = dev->getStageState(stage, D3DTSS_ALPHAARG0) & 0x3F;
 	const DWORD tciRaw = dev->getStageState(stage, D3DTSS_TEXCOORDINDEX);
 	k->texgen = 0;
 	if (tciRaw & 0xFFFF0000u) {
@@ -781,12 +777,6 @@ static void getStageKey(WebGLDevice *dev, int stage, StageKey *k)
 	k->tci = tciRaw & 0x1;
 	const DWORD ttf = dev->getStageState(stage, D3DTSS_TEXTURETRANSFORMFLAGS);
 	k->xform = (ttf & 0xFF) != 0; // COUNT1..4 -> apply the stage matrix
-	// Defaults per D3D8 when never set: stage0 MODULATE tex*diffuse, stage1 DISABLE.
-	if (k->colorOp == 0) k->colorOp = (stage == 0) ? D3DTOP_MODULATE : D3DTOP_DISABLE;
-	if (k->alphaOp == 0) k->alphaOp = (stage == 0) ? D3DTOP_SELECTARG1 : D3DTOP_DISABLE;
-	if (dev->getStageState(stage, D3DTSS_COLORARG1) == 0) k->colorArg1 = 2; // TEXTURE
-	if (dev->getStageState(stage, D3DTSS_COLORARG2) == 0) k->colorArg2 = 0; // (CURRENT->DIFFUSE for st0)
-	if (dev->getStageState(stage, D3DTSS_ALPHAARG1) == 0) k->alphaArg1 = 2;
 }
 
 // GeneralsX @bugfix Android port 09/05/2026 D3D8 still RUNS a texture stage
@@ -814,6 +804,8 @@ static bool stageChannelReadsTexture(unsigned op, unsigned arg0, unsigned arg1, 
 	// argument, so it reads the texture no matter what its args say.
 	if (op == D3DTOP_BLENDTEXTUREALPHA) return true;
 	auto isTex = [](unsigned a) { return (a & 0xF) == (unsigned)D3DTA_TEXTURE; };
+	if (op == D3DTOP_SELECTARG1) return isTex(arg1);
+	if (op == D3DTOP_SELECTARG2) return isTex(arg2);
 	if (isTex(arg1) || isTex(arg2)) return true;
 	// arg0 is only consulted by the two ops that take a third argument.
 	if ((op == D3DTOP_MULTIPLYADD || op == D3DTOP_LERP) && isTex(arg0)) return true;

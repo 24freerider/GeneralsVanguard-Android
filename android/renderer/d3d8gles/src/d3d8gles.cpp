@@ -39,6 +39,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <vector>
 
@@ -173,13 +174,25 @@ static void FormatLevelLayout(D3DFORMAT fmt, UINT width, UINT height, INT *pitch
 
 // Common IUnknown boilerplate: identity QueryInterface, plain ref counting,
 // delete on last Release. The engine is single-threaded through this API.
-#define D3D8GLES_IUNKNOWN_IMPL(klass)                                          \
-	HRESULT QueryInterface(REFIID /*riid*/, void **ppvObject) override          \
+template<class T>
+static HRESULT queryGlesInterface(T *object, REFIID iid, void **out,
+                                   std::initializer_list<GUID> interfaces)
+{
+	if (out == nullptr) return E_POINTER;
+	*out = nullptr;
+	constexpr GUID unknownIid = {0, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}};
+	if (iid != unknownIid && std::none_of(interfaces.begin(), interfaces.end(),
+	    [&](const GUID &supported) { return iid == supported; }))
+		return E_NOINTERFACE;
+	object->AddRef();
+	*out = object;
+	return S_OK;
+}
+
+#define D3D8GLES_IUNKNOWN_IMPL(...)                                           \
+	HRESULT QueryInterface(REFIID iid, void **ppvObject) override               \
 	{                                                                           \
-		if (ppvObject == nullptr) return E_POINTER;                             \
-		*ppvObject = this;                                                      \
-		AddRef();                                                               \
-		return S_OK;                                                            \
+		return queryGlesInterface(this, iid, ppvObject, {__VA_ARGS__});          \
 	}                                                                           \
 	ULONG AddRef() override { return ++m_ref; }                                 \
 	ULONG Release() override                                                    \
@@ -219,12 +232,9 @@ public:
 	// texture (deleted in its dtor), NOT by the public refcount. Game-era
 	// D3DX code over-releases level surfaces (see D3DXFilterTexture); real
 	// runtimes and DXVK tolerate that, so this layer must too.
-	HRESULT QueryInterface(REFIID /*riid*/, void **ppvObject) override
+	HRESULT QueryInterface(REFIID iid, void **ppvObject) override
 	{
-		if (ppvObject == nullptr) return E_POINTER;
-		*ppvObject = this;
-		AddRef();
-		return S_OK;
+		return queryGlesInterface(this, iid, ppvObject, {IID_IDirect3DSurface8});
 	}
 	ULONG AddRef() override { return ++m_ref; }
 	ULONG Release() override
@@ -439,12 +449,10 @@ public:
 	// GL-side leak (already fixed and confirmed via the shape histogram to
 	// plateau, not climb). This guards against ref hitting 0 twice and logs
 	// it loudly instead of guessing further.
-	HRESULT QueryInterface(REFIID /*riid*/, void **ppvObject) override
+	HRESULT QueryInterface(REFIID iid, void **ppvObject) override
 	{
-		if (ppvObject == nullptr) return E_POINTER;
-		*ppvObject = this;
-		AddRef();
-		return S_OK;
+		return queryGlesInterface(this, iid, ppvObject,
+			{IID_IDirect3DTexture8, IID_IDirect3DBaseTexture8, IID_IDirect3DResource8});
 	}
 	ULONG AddRef() override { return ++m_ref; }
 	ULONG Release() override
@@ -559,7 +567,7 @@ public:
 		}
 	}
 
-	D3D8GLES_IUNKNOWN_IMPL(WebGLCubeTexture)
+	D3D8GLES_IUNKNOWN_IMPL(IID_IDirect3DCubeTexture8, IID_IDirect3DBaseTexture8, IID_IDirect3DResource8)
 
 	HRESULT GetDevice(struct IDirect3DDevice8 **ppDevice) override;
 	HRESULT SetPrivateData(REFGUID, const void *, DWORD, DWORD) override { return D3D_OK; }
@@ -661,7 +669,7 @@ public:
 		}
 	}
 
-	D3D8GLES_IUNKNOWN_IMPL(WebGLVolumeTexture)
+	D3D8GLES_IUNKNOWN_IMPL(IID_IDirect3DVolumeTexture8, IID_IDirect3DBaseTexture8, IID_IDirect3DResource8)
 
 	HRESULT GetDevice(struct IDirect3DDevice8 **ppDevice) override;
 	HRESULT SetPrivateData(REFGUID, const void *, DWORD, DWORD) override { return D3D_OK; }
@@ -749,7 +757,7 @@ public:
 		WebGLPipeline::get()->releaseBufferStorage(m_gl);
 	}
 
-	D3D8GLES_IUNKNOWN_IMPL(WebGLVertexBuffer)
+	D3D8GLES_IUNKNOWN_IMPL(IID_IDirect3DVertexBuffer8, IID_IDirect3DResource8)
 
 	HRESULT GetDevice(struct IDirect3DDevice8 **ppDevice) override;
 	HRESULT SetPrivateData(REFGUID, const void *, DWORD, DWORD) override { return D3D_OK; }
@@ -843,7 +851,7 @@ public:
 		WebGLPipeline::get()->releaseBufferStorage(m_gl);
 	}
 
-	D3D8GLES_IUNKNOWN_IMPL(WebGLIndexBuffer)
+	D3D8GLES_IUNKNOWN_IMPL(IID_IDirect3DIndexBuffer8, IID_IDirect3DResource8)
 
 	HRESULT GetDevice(struct IDirect3DDevice8 **ppDevice) override;
 	HRESULT SetPrivateData(REFGUID, const void *, DWORD, DWORD) override { return D3D_OK; }
@@ -929,7 +937,7 @@ public:
 		if (m_backBuffer) m_backBuffer->Release();
 	}
 
-	D3D8GLES_IUNKNOWN_IMPL(WebGLSwapChain)
+	D3D8GLES_IUNKNOWN_IMPL(IID_IDirect3DSwapChain8)
 
 	HRESULT Present(const RECT *, const RECT *, HWND, const RGNDATA *) override { return D3D_OK; }
 
@@ -965,6 +973,17 @@ public:
 		memset(m_textures, 0, sizeof(m_textures));
 		memset(m_streamStride, 0, sizeof(m_streamStride));
 		memset(m_streams, 0, sizeof(m_streams));
+		// DIFFUSE is zero. Seed the D3D defaults at device creation so later
+		// explicit DIFFUSE selections survive shader-key generation.
+		for (UINT stage = 0; stage < kMaxTextureStages; ++stage) {
+			auto &states = m_stageStates[stage];
+			states[D3DTSS_COLOROP] = stage == 0 ? D3DTOP_MODULATE : D3DTOP_DISABLE;
+			states[D3DTSS_ALPHAOP] = stage == 0 ? D3DTOP_SELECTARG1 : D3DTOP_DISABLE;
+			states[D3DTSS_COLORARG1] = states[D3DTSS_ALPHAARG1] = D3DTA_TEXTURE;
+			states[D3DTSS_COLORARG2] = states[D3DTSS_ALPHAARG2] = D3DTA_CURRENT;
+			states[D3DTSS_COLORARG0] = states[D3DTSS_ALPHAARG0] = D3DTA_CURRENT;
+			states[D3DTSS_TEXCOORDINDEX] = stage;
+		}
 		// D3D default transforms are identity, not zero.
 		for (size_t i = 0; i < kMaxTransforms; i++) {
 			memset(&m_transforms[i], 0, sizeof(D3DMATRIX));
@@ -1052,7 +1071,7 @@ public:
 			(SDL_Window *)focusWindow);
 	}
 
-	D3D8GLES_IUNKNOWN_IMPL(WebGLDevice)
+	D3D8GLES_IUNKNOWN_IMPL(IID_IDirect3DDevice8)
 
 	// --- Cooperative level / misc -----------------------------------------
 	HRESULT TestCooperativeLevel() override { return D3D_OK; }
@@ -1118,6 +1137,7 @@ public:
 		releaseBackBuffers();
 		createBackBuffers();
 		WebGLPipeline::get()->resize((int)m_pp.BackBufferWidth, (int)m_pp.BackBufferHeight);
+		WebGLPipeline::get()->setRenderTarget(this, nullptr);
 		D3D8GLES_TRACE_CALL("Device::Reset %ux%u", m_pp.BackBufferWidth, m_pp.BackBufferHeight);
 		return D3D_OK;
 	}
@@ -1332,6 +1352,8 @@ public:
 			pRenderTarget->AddRef();
 			if (m_currentRT) m_currentRT->Release();
 			m_currentRT = static_cast<WebGLSurface *>(pRenderTarget);
+			// D3D8 resets the viewport even when the colour target is unchanged.
+			m_viewport = {0, 0, m_currentRT->m_width, m_currentRT->m_height, 0.0f, 1.0f};
 
 			if (m_currentRT == m_backBuffer) {
 				WebGLPipeline::get()->setRenderTarget(this, nullptr);
@@ -1933,7 +1955,7 @@ class WebGLDirect3D8 final : public IDirect3D8
 public:
 	WebGLDirect3D8() = default;
 
-	D3D8GLES_IUNKNOWN_IMPL(WebGLDirect3D8)
+	D3D8GLES_IUNKNOWN_IMPL(IID_IDirect3D8)
 
 	HRESULT RegisterSoftwareDevice(void *) override { return D3D_OK; }
 	UINT GetAdapterCount() override { return 1; }

@@ -83,6 +83,12 @@ Vanguard preserves the original touch fit rectangle while the GLES virtual backb
 
 Run `bash scripts/test/android-gles-render-test.sh` on Linux with SDL3 development files, GLES headers and Mesa. It reads back representative pixels from the actual backend and checks depth occlusion, atlas blending and BC1 mip transparency. It repeats the checks with software BC decoding. The Android emulator smoke checks the default SDL startup path. Full skirmish, menu art, radar, and frame rate on the affected phone need a device check.
 
+#### Scene cut off after a smaller render target pass
+
+The OpenGL ES build `0f5df2d` showed a black lower scene with the HUD still visible. The test reproduces this by leaving old depth in a full-size backbuffer, switching through a half-height render target, then clearing the backbuffer for the next scene. The old backend kept the small viewport on the return, so the clear left old depth in the lower half. Its readback there was black. Resetting the viewport to the new colour target on `SetRenderTarget` makes the lower pixel blue, as expected. Returning from a device reset also rebinds the default target.
+
+The same test checks an opaque atlas cell drawn with zero vertex alpha. `D3DTA_DIFFUSE` has value zero, so it must survive shader key generation. The backend now initializes the texture stage defaults when it creates a device and preserves explicit argument values after that. Unsupported COM interface IDs return `E_NOINTERFACE` so engine feature detection cannot mistake the GLES device for a renderer extension. The framebuffer test passes on Mesa both with S3TC and with software BC decoding.
+
 ## Build and CI
 
 - `.github/workflows/android-arm64.yml` builds the native engine, DXVK and the APK, then runs

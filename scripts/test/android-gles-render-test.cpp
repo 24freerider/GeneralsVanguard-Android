@@ -40,6 +40,20 @@ static void draw(IDirect3DTexture8 *value, float left, float top, float right, f
     assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex))));
 }
 
+static void drawDiffuseAlpha(IDirect3DTexture8 *atlas)
+{
+    struct Vertex { float x, y, z, rhw; uint32_t color; float u, v; };
+    // Sample an opaque atlas cell using explicit zero vertex alpha.
+    const Vertex quad[] = {{52, 36, 0.5f, 1, 0x00ffffff, 0.25f, 0.75f},
+                           {72, 36, 0.5f, 1, 0x00ffffff, 0.25f, 0.75f},
+                           {52, 58, 0.5f, 1, 0x00ffffff, 0.25f, 0.75f},
+                           {72, 58, 0.5f, 1, 0x00ffffff, 0.25f, 0.75f}};
+    device->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+    device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+    device->SetTexture(0, atlas);
+    assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex))));
+}
+
 static void pixel(const char *label, int x, int y, std::array<int, 3> wanted)
 {
     GLubyte rgba[4]{};
@@ -75,6 +89,11 @@ int main()
     params.EnableAutoDepthStencil = TRUE;
     params.AutoDepthStencilFormat = D3DFMT_D24S8;
     assert(SUCCEEDED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, reinterpret_cast<HWND>(window), 0, &params, &device)));
+    constexpr GUID unsupported = {0xc212fe63, 0x4ea2, 0x4796, {0xbf, 0x44, 0x33, 0xc3, 0xf3, 0xed, 0xf4, 0xd7}};
+    void *iface = device;
+    assert(device->QueryInterface(unsupported, &iface) == E_NOINTERFACE && iface == nullptr);
+    assert(device->QueryInterface(IID_IDirect3DDevice8, &iface) == S_OK && iface == device);
+    static_cast<IDirect3DDevice8 *>(iface)->Release();
     assert(d3d8gles_SetVirtualBackbuffer(80, 64, 80, 64, 0));
     auto *blue = texture(D3DFMT_DXT1, 8, 8);
     auto *green = texture(D3DFMT_DXT1, 8, 8);
@@ -99,7 +118,32 @@ int main()
     device->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
     device->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
     device->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+    // Leave close depth in the old scene, then switch away to a smaller pass
+    // before returning to the backbuffer for the next frame's clear.
+    IDirect3DSurface8 *backbuffer = nullptr;
+    IDirect3DSurface8 *depth = nullptr;
+    IDirect3DSurface8 *smallDepth = nullptr;
+    IDirect3DTexture8 *smallTarget = nullptr;
+    IDirect3DSurface8 *smallSurface = nullptr;
+    assert(SUCCEEDED(device->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backbuffer)));
+    assert(SUCCEEDED(device->GetDepthStencilSurface(&depth)));
+    assert(SUCCEEDED(device->CreateTexture(80, 32, 1, D3DUSAGE_RENDERTARGET,
+        D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &smallTarget)));
+    assert(SUCCEEDED(smallTarget->GetSurfaceLevel(0, &smallSurface)));
+    assert(SUCCEEDED(device->CreateDepthStencilSurface(80, 32, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, &smallDepth)));
+    device->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 0, 0);
+    assert(SUCCEEDED(device->SetRenderTarget(smallSurface, smallDepth)));
+    const D3DVIEWPORT8 smallViewport = {0, 0, 80, 32, 0, 1};
+    assert(SUCCEEDED(device->SetViewport(&smallViewport)));
+    assert(SUCCEEDED(device->SetRenderTarget(backbuffer, depth)));
     device->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1, 0);
+    const D3DVIEWPORT8 worldViewport = {0, 0, 80, 64, 0, 1};
+    assert(SUCCEEDED(device->SetViewport(&worldViewport)));
+    smallDepth->Release();
+    smallSurface->Release();
+    smallTarget->Release();
+    depth->Release();
+    backbuffer->Release();
     device->BeginScene();
     draw(blue, 0, 0, 80, 64, 0.25f, 0.25f, 0.25f);
     draw(green, 0, 0, 80, 64, 0.75f, 0.25f, 0.25f);
@@ -112,11 +156,14 @@ int main()
     draw(atlas, 8, 32, 32, 56, 0.5f, 0.75f, 0.25f);
     device->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
     draw(mips, 48, 8, 50, 10, 0.5f, 0.0f, 0.0f, 1.0f);
+    drawDiffuseAlpha(atlas);
     device->EndScene();
-    pixel("Near textured geometry occludes far geometry", 64, 32, {0, 0, 255});
+    pixel("Lower scene survives smaller render target pass", 76, 52, {0, 0, 255});
+    pixel("Near textured geometry occludes far geometry", 64, 24, {0, 0, 255});
     pixel("Semi-transparent UI atlas tile", 20, 16, {128, 0, 127});
     pixel("Transparent UI atlas tile", 20, 40, {0, 0, 255});
     pixel("Transparent lower BC1 mip with an opaque top mip", 48, 8, {0, 0, 255});
+    pixel("Diffuse alpha zero leaves opaque atlas cell invisible", 60, 44, {0, 0, 255});
     device->SetTexture(0, nullptr);
     mips->Release();
     atlas->Release();
