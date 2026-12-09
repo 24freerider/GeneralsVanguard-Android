@@ -75,6 +75,14 @@ The renderer is DXVK (d3d8to9 → D3D9 → Vulkan), the Android fork `molotovgit
 - The ARM64 libraries and the APK built locally with Zero Hour SimID `02449845`. Signature, ARM64 ELF and 16 KiB ZIP alignment checks passed. A standalone Java check accepted a valid cached ZIP payload and rejected truncated, oversized and modified versions. The game screenshots and reuse through Android's document picker still need physical device verification. Packed 16-bit support, the radar with gameplay radar enabled, texture detail on buildings and the cameo atlas need a gameplay check.
 - **Choose ZIP storage folder** in setup grants access to a folder such as `Documents/Vanguard`. The app verifies the ZIPs there against the signed manifest before reuse. It saves fresh verified downloads there and reuses the folder after a reinstall once the player grants access again. Installed data stays in app storage and is reused across in-place updates.
 
+### OpenGL ES renderer
+
+Android defaults to the OpenGL ES renderer from [MYSOREZ v1.4.3](https://github.com/MYSOREZ/GeneralsZH-Android-Port/releases/tag/v1.4.3). The imported source is `Core/Libraries/Source/d3d8gles` at `aeaaf33727eef5e4ba4ab11ccc9a3f7a75867a7e`. Vanguard builds it from `android/renderer/d3d8gles` and uses the platform's EGL and GLES libraries. DXVK is selectable in **Settings → Graphics → Renderer**. The GLES backend advertises the fixed-function path to the engine, which supplies the corresponding render paths for water, terrain and shadows.
+
+Vanguard preserves the original touch fit rectangle while the GLES virtual backbuffer presents the scene and UI together. The Android dispatcher and SDL window use the same backend selection. When S3TC is unavailable, the software BC1 conversion checks all mip levels before choosing a packed format. This preserves cutout alpha when smaller mips are transparent and the top mip is opaque. A DXT1-only extension does not imply DXT3 or DXT5 support.
+
+Run `bash scripts/test/android-gles-render-test.sh` on Linux with SDL3 development files, GLES headers and Mesa. It reads back representative pixels from the actual backend and checks depth occlusion, atlas blending and BC1 mip transparency. It repeats the checks with software BC decoding. The Android emulator smoke checks the default SDL startup path. Full skirmish, menu art, radar, and frame rate on the affected phone need a device check.
+
 ## Build and CI
 
 - `.github/workflows/android-arm64.yml` builds the native engine, DXVK and the APK, then runs

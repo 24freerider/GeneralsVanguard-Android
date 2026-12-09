@@ -50,3 +50,4 @@ target_include_directories(d3d8gles PRIVATE
 target_link_libraries(d3d8gles PRIVATE d3d8lib sdl3lib)
 
 target_compile_features(d3d8gles PRIVATE cxx_std_20)
+set_target_properties(d3d8gles PROPERTIES CXX_VISIBILITY_PRESET hidden)

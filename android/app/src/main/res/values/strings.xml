@@ -45,6 +45,11 @@
     <string name="settings_note">Applied the next time the game starts. Saving closes a running game.</string>
     <string name="section_performance">Performance</string>
     <string name="section_graphics">Graphics</string>
+    <string name="renderer">Renderer</string>
+    <string-array name="renderer_choices">
+        <item>OpenGL ES (default)</item>
+        <item>Vulkan (DXVK)</item>
+    </string-array>
     <string name="section_gameplay">Controls and gameplay</string>
     <string name="fps_limit">Frame-rate limit</string>
     <string-array name="fps_choices">

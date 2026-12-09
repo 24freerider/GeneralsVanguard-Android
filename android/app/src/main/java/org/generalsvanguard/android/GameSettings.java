@@ -46,6 +46,14 @@ final class GameSettings {
         prefs(context).edit().putInt(FPS, fps).commit();
     }
 
+    static boolean useVulkan(Context context) {
+        return prefs(context).getBoolean("renderer_vulkan", false);
+    }
+
+    static void setUseVulkan(Context context, boolean useVulkan) {
+        prefs(context).edit().putBoolean("renderer_vulkan", useVulkan).commit();
+    }
+
     /** The game's command line for the chosen cap. */
     static String[] arguments(Context context) {
         int fps = fpsLimit(context);

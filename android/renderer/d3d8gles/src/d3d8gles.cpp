@@ -42,90 +42,9 @@
 #include <map>
 #include <vector>
 
-#if defined(__ANDROID__)
 #include <SDL3/SDL.h>
-#endif
 
 #include "gles_pipeline.h"
-
-#if defined(__ANDROID__)
-// GeneralsX @build Android port render-backend picker 07/09/2026 - see
-// d3d8gles.h's comment on d3d8gles_ShouldUseVulkanBackend()/
-// d3d8gles_ShouldUseANGLE() for why this lives here instead of being
-// duplicated per-caller. Reads <internalPath>/render_backend.cfg (written by
-// SetupActivity.java's "Render Backend" picker; one line: "vulkan", "gles",
-// or "gles_angle"), falling back to the GENERALSX_RENDER_BACKEND/
-// GENERALSX_GLES_ANGLE env vars this experiment used before that picker
-// existed (kept working for manual/dev testing without a rebuild). Each
-// value is read once and cached -- Setup only ever writes this file before
-// the game process starts, never while it's running.
-static const char *ReadRenderBackendConfigFile()
-{
-	static bool s_read = false;
-	static char s_value[32] = {0};
-	if (!s_read) {
-		s_read = true;
-		const char *internalPath = SDL_GetAndroidInternalStoragePath();
-		if (internalPath != nullptr) {
-			char cfgPath[1024];
-			snprintf(cfgPath, sizeof(cfgPath), "%s/render_backend.cfg", internalPath);
-			FILE *cfg = fopen(cfgPath, "r");
-			if (cfg != nullptr) {
-				if (fgets(s_value, sizeof(s_value), cfg) != nullptr) {
-					size_t len = strlen(s_value);
-					while (len > 0 && (s_value[len - 1] == '\n' || s_value[len - 1] == '\r')) {
-						s_value[--len] = '\0';
-					}
-				}
-				fclose(cfg);
-			}
-		}
-		// GeneralsX @bugfix Android port 08/30/2026 Cheap, permanent
-		// diagnostic: which render backend actually got resolved, and from
-		// where. Added while chasing a vertical-flip report where the
-		// higher-level "Vulkan vs GLES" log line (SDL3Main.cpp) didn't
-		// distinguish ANGLE from the system driver, leaving no way to tell
-		// from a device log whether ANGLE came from an explicit choice or
-		// this file being missing/unreadable.
-		fprintf(stderr, "[d3d8gles] render_backend.cfg resolved to: %s\n",
-			s_value[0] != '\0' ? s_value : "(unset -- falling back to env vars/defaults)");
-	}
-	return s_value[0] != '\0' ? s_value : nullptr;
-}
-
-extern "C" bool d3d8gles_ShouldUseVulkanBackend()
-{
-	const char *configured = ReadRenderBackendConfigFile();
-	if (configured != nullptr) {
-		return strcmp(configured, "vulkan") == 0;
-	}
-	const char *backend = getenv("GENERALSX_RENDER_BACKEND");
-	return backend != nullptr && strcmp(backend, "vulkan") == 0;
-}
-
-extern "C" bool d3d8gles_ShouldUseANGLE()
-{
-	const char *configured = ReadRenderBackendConfigFile();
-	if (configured != nullptr) {
-		return strcmp(configured, "gles_angle") == 0;
-	}
-	// GeneralsX @bugfix Android port 08/30/2026 This used to default to
-	// TRUE (ANGLE on) whenever render_backend.cfg was missing/unreadable --
-	// inconsistent with d3d8gles_ShouldUseVulkanBackend() just above, which
-	// conservatively defaults to FALSE in the same situation. A real device
-	// report (Redmi Note 8 Pro) showed the whole-frame vertical-flip bug
-	// bd2a2379 fixed and verified back on 08/07 -- against the system GLES
-	// driver, before ANGLE existed in this codebase at all -- reappearing;
-	// the device's log confirmed ANGLE ("[d3d8gles] GLES backend:
-	// libGLESv2_angle.so") was active. Whether that came from an explicit
-	// "gles_angle" choice or this exact silent fallback, defaulting an
-	// unconfigured install into an experimental Vulkan-translation layer
-	// nobody opted into defeats the whole point of the picker being
-	// explicit. Default OFF like the Vulkan check now.
-	const char *v = getenv("GENERALSX_GLES_ANGLE");
-	return v != nullptr && strcmp(v, "0") != 0;
-}
-#endif // __ANDROID__
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1790,6 +1709,7 @@ private:
 
 	void createBackBuffers()
 	{
+		m_viewport = {0, 0, m_pp.BackBufferWidth, m_pp.BackBufferHeight, 0.0f, 1.0f};
 		m_backBuffer = new WebGLSurface(this, m_pp.BackBufferWidth, m_pp.BackBufferHeight,
 		                                m_pp.BackBufferFormat, D3DRTYPE_SURFACE);
 		if (m_pp.EnableAutoDepthStencil) {
@@ -2145,11 +2065,17 @@ public:
 		// inferred to be D3DFMT_D24S8 from Find_Z_Mode's preference order --
 		// print it instead of inferring it. 80 = D3DFMT_D24S8, 77 = D3DFMT_D16,
 		// 79 = D3DFMT_D24X8, 71 = D3DFMT_D32, 0 = D3DFMT_UNKNOWN.
-		fprintf(stderr, "[d3d8gles] CreateDevice %ux%u fmt=%d autoDS=%d dsFmt=%d "
-		        "(Phase 0 null device)\n",
+		fprintf(stderr, "[d3d8gles] CreateDevice %ux%u fmt=%d autoDS=%d dsFmt=%d\n",
 		        pp->BackBufferWidth, pp->BackBufferHeight, (int)pp->BackBufferFormat,
 		        (int)pp->EnableAutoDepthStencil, (int)pp->AutoDepthStencilFormat);
-		*ppReturnedDeviceInterface = new WebGLDevice(this, pp, focusWindow, behaviorFlags);
+		*ppReturnedDeviceInterface = nullptr;
+		auto *device = new WebGLDevice(this, pp, focusWindow, behaviorFlags);
+		if (!WebGLPipeline::get()->ready()) {
+			device->Release();
+			return D3DERR_NOTAVAILABLE;
+		}
+		*ppReturnedDeviceInterface = device;
+		SDL_Log("Vanguard OpenGL ES device initialized");
 		return D3D_OK;
 	}
 

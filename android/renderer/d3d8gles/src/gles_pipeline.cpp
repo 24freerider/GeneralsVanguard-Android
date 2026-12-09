@@ -50,9 +50,6 @@ static DWORD s_gxTwoSidedBackPass = 0;
 #include <sys/resource.h>
 #include <unistd.h>
 
-#if defined(__ANDROID__)
-#include <android/native_window.h>
-#endif
 
 // GeneralsX @performance Android port 01/10/2026 GPU time per frame (GL_EXT_disjoint_timer_query),
 // to tell a GPU-bound frame from a CPU-bound one: a TIME_ELAPSED query spans from just after one
@@ -409,6 +406,8 @@ bool WebGLPipeline::initContext(int w, int h, SDL_Window *window)
 	}
 	if (!SDL_GL_MakeCurrent(window, (SDL_GLContext)m_glContext)) {
 		fprintf(stderr, "[d3d8gles] FATAL: SDL_GL_MakeCurrent failed: %s\n", SDL_GetError());
+		SDL_GL_DestroyContext((SDL_GLContext)m_glContext);
+		m_glContext = nullptr;
 		return false;
 	}
 	// GeneralsX @bugfix Android port 09/04/2026 Diagnostic: a real-device
@@ -432,37 +431,6 @@ bool WebGLPipeline::initContext(int w, int h, SDL_Window *window)
 			"SDL_GetWindowSizeInPixels() right after SDL_GL_CreateContext=%dx%d\n",
 			w, h, freshW, freshH);
 	}
-#if defined(__ANDROID__)
-	// GeneralsX @bugfix Android port 09/04/2026 EXPERIMENT (low confidence):
-	// force the underlying ANativeWindow's pixel format to RGBX_8888
-	// (opaque -- the 4th byte is padding, explicitly ignored by
-	// SurfaceFlinger/the compositor) rather than whatever format the chosen
-	// EGL config implied. This is the Android-native equivalent of Vulkan's
-	// VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, which DXVK's swapchain likely
-	// declares explicitly -- EGL has no equivalent explicit knob, so on
-	// Android the compositor's opaque-vs-blended decision is otherwise
-	// inferred from the EGL config's alpha bits, which is comparatively
-	// fragile. Explicitly setting RGBX_8888 here removes that inference
-	// entirely, regardless of what SDL_GL_ALPHA_SIZE was requested and
-	// regardless of whether any of this engine's own rendering incidentally
-	// writes a non-1.0 alpha into the framebuffer somewhere. width/height=0
-	// means "keep the ANativeWindow's current size", only the format
-	// changes. Real-device diagnostics already ruled out every
-	// application-level cause (viewport application, EGL surface size at
-	// creation time) for a persistent edge strip seen only on GLES/ANGLE,
-	// never Vulkan -- worth testing whether this is a compositor-level
-	// alpha-blending artifact instead.
-	{
-		void *nativeWindowPtr = SDL_GetPointerProperty(SDL_GetWindowProperties(window),
-			SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
-		if (nativeWindowPtr) {
-			int rc = ANativeWindow_setBuffersGeometry((ANativeWindow *)nativeWindowPtr, 0, 0, WINDOW_FORMAT_RGBX_8888);
-			fprintf(stderr, "[d3d8gles-diag] ANativeWindow_setBuffersGeometry(RGBX_8888) -> %d\n", rc);
-		} else {
-			fprintf(stderr, "[d3d8gles-diag] ANativeWindow_setBuffersGeometry skipped: no native window pointer\n");
-		}
-	}
-#endif
 	// GeneralsX @bugfix Android port 09/04/2026 EXPERIMENT (low confidence):
 	// this call's return value was never checked. Reconsidering the reported
 	// edge artifact from scratch: it's variable in *which* edge (right, then
@@ -488,43 +456,16 @@ bool WebGLPipeline::initContext(int w, int h, SDL_Window *window)
 			(int)intervalOk, (int)queryOk, actualInterval);
 	}
 
-	// GeneralsX @build Android port ANGLE experiment - resolve every gl*
-	// entry point this module calls via gles_dispatch.cpp instead of relying
-	// on direct DT_NEEDED linking against system libGLESv3.so (see
-	// CMakeLists.txt for why). Must run after MakeCurrent (a context needs to
-	// be current for the chosen implementation to hand back valid function
-	// pointers) and before the very first gl* call below. Mirrors the
-	// SDL_HINT_EGL_LIBRARY choice made in SDL3Main.cpp before SDL_InitSubSystem
-	// -- both must agree on ANGLE vs. system GLES, or the EGL context and the
-	// GL entry points come from two different, incompatible implementations.
-	{
-		// GeneralsX @build Android port render-backend picker 07/09/2026 -
-		// must resolve ANGLE-vs-system exactly the way SDL3Main.cpp's
-		// UseANGLE() (and dx8wrapper.cpp's Vulkan check) do -- delegates to
-		// the single shared implementation, d3d8gles_ShouldUseANGLE() just
-		// above in this same translation unit (d3d8gles.cpp #includes this
-		// file), instead of re-reading render_backend.cfg here too. See
-		// d3d8gles.h's comment on why three separate copies of this check
-		// caused a real bug.
-		const bool useANGLE = d3d8gles_ShouldUseANGLE();
-		const char *libName = useANGLE ? "libGLESv2_angle.so" : "libGLESv3.so";
-		if (!d3d8gles_LoadGLESDispatch(libName)) {
-			if (useANGLE) {
-				fprintf(stderr, "[d3d8gles] ANGLE GLES dispatch unavailable, falling back to system libGLESv3.so\n");
-				libName = "libGLESv3.so";
-			}
-			if (!d3d8gles_LoadGLESDispatch(libName)) {
-				fprintf(stderr, "[d3d8gles] FATAL: could not resolve any GLES implementation (tried %s)\n", libName);
-				return false;
-			}
-		}
-		fprintf(stderr, "[d3d8gles] GLES backend: %s\n", libName);
+	// Resolve against the GLES implementation that owns SDL's EGL context.
+	if (!d3d8gles_LoadGLESDispatch("libGLESv3.so")) {
+		SDL_GL_DestroyContext((SDL_GLContext)m_glContext);
+		m_glContext = nullptr;
+		return false;
 	}
 
 	const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
-	m_hasS3TC = extensions != nullptr &&
-		(strstr(extensions, "GL_EXT_texture_compression_s3tc") != nullptr ||
-		 strstr(extensions, "GL_EXT_texture_compression_dxt1") != nullptr);
+	// DXT1-only drivers still need software decoding for DXT3 and DXT5.
+	m_hasS3TC = extensions && strstr(extensions, "GL_EXT_texture_compression_s3tc");
 
 	m_fbWidth = w;
 	m_fbHeight = h;
@@ -1765,16 +1706,14 @@ static bool prepareLevelUpload(D3DFORMAT fmt, unsigned w, unsigned h,
 	case D3DFMT_DXT5: {
 		if (!hasS3TC) {
 			if (DecodeDXTLevel(fmt, w, h, src, srcSize, &out->converted)) {
-				WARN_ONCE(s_dxtSoftDecode, "DXT texture but WEBGL_compressed_texture_s3tc "
-					"missing; using software BC1-3 decode fallback");
+				WARN_ONCE(s_dxtSoftDecode, "S3TC unavailable; decoding BC1-3 texture in software");
 				out->pixels = out->converted.data();
 				out->internalFormat = GL_RGBA;
 				out->format = GL_RGBA;
 				out->type = GL_UNSIGNED_BYTE;
 				return true;
 			}
-			WARN_ONCE(s_noS3tc, "DXT texture but WEBGL_compressed_texture_s3tc missing "
-				"and software decode failed (truncated data?)");
+			WARN_ONCE(s_noS3tc, "S3TC unavailable and texture decoding failed (truncated data?)");
 			return false;
 		}
 		out->compressed = true;
@@ -1826,6 +1765,23 @@ static void packRGBA8To16(UploadDesc *up, unsigned w, unsigned h, bool withAlpha
 	up->type = withAlpha ? GL_UNSIGNED_SHORT_5_5_5_1 : GL_UNSIGNED_SHORT_5_6_5;
 }
 
+static bool usesBc1Alpha(const WebGLTexture *texture)
+{
+	for (const WebGLSurface *level : texture->m_levels) {
+		const auto &bytes = level->m_bits;
+		for (size_t offset = 0; offset + 8 <= bytes.size(); offset += 8) {
+			const uint8_t *block = bytes.data() + offset;
+			const unsigned color0 = block[0] | (block[1] << 8);
+			const unsigned color1 = block[2] | (block[3] << 8);
+			if (color0 <= color1 && std::any_of(block + 4, block + 8, [](uint8_t indices) {
+				return (indices & (indices >> 1) & 0x55) != 0;
+			}))
+				return true;
+		}
+	}
+	return false;
+}
+
 void WebGLPipeline::uploadTexture(WebGLTexture *tex)
 {
 	GLTextureState &g = tex->m_gl;
@@ -1838,26 +1794,16 @@ void WebGLPipeline::uploadTexture(WebGLTexture *tex)
 	const bool isDXT = FormatIsDXT(tex->m_format);
 
 	int uploaded = 0;
-	// Decided on level 0 and kept for every level: a mip chain whose levels differ in
-	// internal format is incomplete in GL and samples as black.
+	// Use one GL format for the chain. An opaque top mip can have transparent smaller mips.
 	const bool dxt16 = m_opt.dxt565 && !m_hasS3TC && tex->m_format == D3DFMT_DXT1;
-	int dxt16Alpha = -1;
+	const bool dxt16Alpha = dxt16 && usesBc1Alpha(tex);
 	for (int lvl = 0; lvl < levels; lvl++) {
 		WebGLSurface *s = tex->m_levels[lvl];
 		UploadDesc up;
 		const bool prepared = prepareLevelUpload(tex->m_format, s->m_width, s->m_height,
 		                        s->m_bits.data(), s->m_bits.size(), m_hasS3TC, &up);
 		if (prepared && dxt16 && !up.compressed && up.type == GL_UNSIGNED_BYTE) {
-			if (dxt16Alpha < 0) {
-				dxt16Alpha = 0;
-				for (size_t i = 3; i < up.converted.size(); i += 4) {
-					if (up.converted[i] != 255) {
-						dxt16Alpha = 1;
-						break;
-					}
-				}
-			}
-			packRGBA8To16(&up, s->m_width, s->m_height, dxt16Alpha == 1);
+			packRGBA8To16(&up, s->m_width, s->m_height, dxt16Alpha);
 			m_perfDxt16Levels++;
 			m_perfDxt16SavedBytes += (double)s->m_width * s->m_height * 2;
 		}
@@ -3010,13 +2956,23 @@ bool WebGLPipeline::setVirtualBackbuffer(int w, int h, int renderW, int renderH,
 void WebGLPipeline::stretchVirtualBackbuffer()
 {
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	glViewport(0, 0, m_winW, m_winH);
 	glDisable(GL_SCISSOR_TEST);
 	glDisable(GL_BLEND);
 	glDisable(GL_DEPTH_TEST);
 	glDisable(GL_STENCIL_TEST);
 	glDisable(GL_CULL_FACE);
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	int width = m_winW;
+	int height = m_winH;
+	if (int64_t(width) * m_vbH > int64_t(height) * m_vbW)
+		width = int(int64_t(height) * m_vbW / m_vbH);
+	else
+		height = int(int64_t(width) * m_vbH / m_vbW);
+	if (width != m_winW || height != m_winH) {
+		glClearColor(0, 0, 0, 1);
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
+	glViewport((m_winW - width) / 2, (m_winH - height + 1) / 2, width, height);
 	const GLuint prog = m_vbGsr ? m_presentGsrProg : m_presentPlainProg;
 	glUseProgram(prog);
 	glActiveTexture(GL_TEXTURE0);

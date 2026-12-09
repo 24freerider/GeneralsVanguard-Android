@@ -149,6 +149,16 @@ IDirect3DSurface8* DX8Wrapper::s_savedDepth = nullptr;
 // is on; Pillarbox_End resolves it into s_offscreenSurf. Null when MSAA is off or the GPU refused it.
 static IDirect3DSurface8* s_msaaSurf = nullptr;
 
+#ifdef __ANDROID__
+static bool (*s_configureVirtualBackbuffer)(int, int) = nullptr;
+static bool s_virtualBackbufferActive = false;
+
+void DX8Wrapper::Set_Android_Virtual_Backbuffer(bool (*configure)(int, int))
+{
+	s_configureVirtualBackbuffer = configure;
+}
+#endif
+
 void DX8Wrapper::Set_Display_Size_Provider(DisplaySizeFunc nativeSize, DisplaySizeFunc windowSize)
 {
 	s_getNativeDisplaySize = nativeSize;
@@ -167,6 +177,12 @@ bool DX8Wrapper::GetWindowSize(int& outW, int& outH, float& outDensity)
 
 void DX8Wrapper::Pillarbox_Cleanup()
 {
+#ifdef __ANDROID__
+	if (s_virtualBackbufferActive) {
+		s_configureVirtualBackbuffer(0, 0);
+		s_virtualBackbufferActive = false;
+	}
+#endif
 	if (s_savedBackbuffer) { s_savedBackbuffer->Release(); s_savedBackbuffer = nullptr; }
 	if (s_savedDepth) { s_savedDepth->Release(); s_savedDepth = nullptr; }
 	if (s_depthSurf) { s_depthSurf->Release(); s_depthSurf = nullptr; }
@@ -175,6 +191,23 @@ void DX8Wrapper::Pillarbox_Cleanup()
 	if (s_offscreenTex) { s_offscreenTex->Release(); s_offscreenTex = nullptr; }
 	s_pillarboxEnabled = false;
 	s_pillarboxActive = false;
+}
+
+void DX8Wrapper::Set_Pillarbox_Rect(int gameW, int gameH, int bbW, int bbH, float density)
+{
+	s_bbW = bbW;
+	s_bbH = bbH;
+	s_pixelDensity = density;
+	if (int64_t(bbW) * gameH > int64_t(bbH) * gameW) {
+		s_dstW = int(int64_t(bbH) * gameW / gameH);
+		s_dstH = bbH;
+	} else {
+		s_dstW = bbW;
+		s_dstH = int(int64_t(bbW) * gameH / gameW);
+	}
+	s_dstX = (bbW - s_dstW) / 2;
+	s_dstY = (bbH - s_dstH) / 2;
+	s_pillarboxEnabled = true;
 }
 
 // GeneralsX: the bool means "pillarbox now enabled", not "succeeded"; false is also the healthy 1:1 exit.
@@ -238,6 +271,17 @@ bool DX8Wrapper::Pillarbox_Setup(int gameW, int gameH)
 			density);
 		return false;
 	}
+
+#ifdef __ANDROID__
+	if (s_configureVirtualBackbuffer) {
+		s_virtualBackbufferActive = s_configureVirtualBackbuffer(gameW, gameH);
+		if (s_virtualBackbufferActive) {
+			// The GLES renderer presents its own backbuffer. Keep the same fit rect for input.
+			Set_Pillarbox_Rect(gameW, gameH, bbW, bbH, density);
+			return true;
+		}
+	}
+#endif
 
 	// GeneralsX: allocation failures log an ERROR: silently returning false left s_pillarboxEnabled false, so the scene
 	// drew onto a window-sized backbuffer while Render2DClass and the viewport kept the GAME resolution.
@@ -327,18 +371,7 @@ bool DX8Wrapper::Pillarbox_Setup(int gameW, int gameH)
 	}
 
 	// Cache backbuffer size and compute aspect-correct fit rect once
-	s_bbW = bbW; s_bbH = bbH;
-	s_pixelDensity = density;
-	float gameAspect = (float)gameW / (float)gameH;
-	float bbAspect = (float)bbW / (float)bbH;
-	if (bbAspect > gameAspect) {
-		s_dstW = (int)(bbH * gameAspect); s_dstH = bbH;
-		s_dstX = (bbW - s_dstW) / 2; s_dstY = 0;
-	} else {
-		s_dstW = bbW; s_dstH = (int)(bbW / gameAspect);
-		s_dstX = 0; s_dstY = (bbH - s_dstH) / 2;
-	}
-	s_pillarboxEnabled = true;
+	Set_Pillarbox_Rect(gameW, gameH, bbW, bbH, density);
 	// GeneralsX: density printed here for the reason given at the 1:1 exit
 	// above, and it matters more on this path: this is the branch where the rect actually gets used,
 	// so a wrong density lands on the player's cursor rather than merely on a log line.
@@ -418,6 +451,10 @@ void DX8Wrapper::Pillarbox_End()
 	D3DDevice->Clear(0, nullptr, D3DCLEAR_TARGET, 0x00000000, 1.0f, 0);
 
 	// Use DX8Wrapper's cached state setters so the cache stays in sync — no invalidation needed.
+	DWORD depthTest = D3DZB_TRUE;
+	DWORD depthWrite = TRUE;
+	D3DDevice->GetRenderState(D3DRS_ZENABLE, &depthTest);
+	D3DDevice->GetRenderState(D3DRS_ZWRITEENABLE, &depthWrite);
 	D3DDevice->SetTexture(0, s_offscreenTex);
 	Set_DX8_Render_State(D3DRS_ZENABLE, FALSE);
 	Set_DX8_Render_State(D3DRS_ZWRITEENABLE, FALSE);
@@ -442,14 +479,24 @@ void DX8Wrapper::Pillarbox_End()
 	float x0 = (float)s_dstX - 0.5f, y0 = (float)s_dstY - 0.5f;
 	float x1 = (float)(s_dstX + s_dstW) - 0.5f, y1 = (float)(s_dstY + s_dstH) - 0.5f;
 	struct BV { float x, y, z, rhw; float u, v; };
+	float top = 0.0f;
+#ifdef __ANDROID__
+	// An EGL render target has a bottom-origin texture. This is the fallback
+	// blit when the GLES virtual backbuffer could not be allocated.
+	if (s_configureVirtualBackbuffer)
+		top = 1.0f;
+#endif
+	const float bottom = 1.0f - top;
 	BV quad[4] = {
-		{x0, y0, 0, 1, 0, 0}, {x1, y0, 0, 1, 1, 0},
-		{x0, y1, 0, 1, 0, 1}, {x1, y1, 0, 1, 1, 1},
+		{x0, y0, 0, 1, 0, top}, {x1, y0, 0, 1, 1, top},
+		{x0, y1, 0, 1, 0, bottom}, {x1, y1, 0, 1, 1, bottom},
 	};
 	D3DDevice->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_TEX1);
 	D3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(BV));
 	DX8Wrapper::Record_Direct_Draw();	// [GXGFX] dc=
 	D3DDevice->SetTexture(0, nullptr);
+	Set_DX8_Render_State(D3DRS_ZENABLE, depthTest);
+	Set_DX8_Render_State(D3DRS_ZWRITEENABLE, depthWrite);
 }
 
 bool DX8Wrapper::Pillarbox_Get_Rect(int& x, int& y, int& w, int& h)
@@ -706,6 +753,7 @@ DX8Wrapper::DeviceWrapHook	DX8Wrapper::Device_Wrap_Hook							= nullptr;
 DX8Wrapper::InterfaceWrapHook	DX8Wrapper::Interface_Wrap_Hook						= nullptr;
 DX8Wrapper::Direct3DCreate8Fn	DX8Wrapper::Create8Override							= nullptr;
 const char *						DX8Wrapper::Create8OverrideReason					= nullptr;
+bool DX8Wrapper::Create8OverrideUsesD3D9 = true;
 DX8Wrapper::DeviceStageHook		DX8Wrapper::Device_Stage_Hook						= nullptr;
 IDirect3DSurface8 *			DX8Wrapper::CurrentRenderTarget						= nullptr;
 IDirect3DSurface8 *			DX8Wrapper::CurrentDepthBuffer						= nullptr;
@@ -1486,22 +1534,21 @@ bool DX8Wrapper::Init(void * hwnd, bool lite)
 			fprintf(stderr, "ERROR: DX8Wrapper::Init() - dlerror(): %s\n", error ? error : "unknown");
 		}
 #else
-		fprintf(stderr, "DEBUG: DX8Wrapper::Init() - Loading libdxvk_d3d8.so (Linux)...\n");
-		D3D8Lib = LoadLibrary("libdxvk_d3d8.so");
+		D3D8Lib = Create8Override ? nullptr : LoadLibrary("libdxvk_d3d8.so");
 		fprintf(stderr, "DEBUG: DX8Wrapper::Init() - LoadLibrary result: %p\n", (void*)D3D8Lib);
-		if (D3D8Lib == nullptr) {
+		if (D3D8Lib == nullptr && !Create8Override) {
 			const char* error = dlerror();
 			fprintf(stderr, "ERROR: DX8Wrapper::Init() - dlerror(): %s\n", error ? error : "unknown");
 		}
 #endif
 
-		if (D3D8Lib == nullptr && !Is_Compat_D3D9()) {
+		if (D3D8Lib == nullptr && !Create8Override) {
 			fprintf(stderr, "ERROR: DX8Wrapper::Init() - Failed to load D3D8 library\n");
 			return false;	// Return false at this point if init failed
 		}
 
 		fprintf(stderr, "DEBUG: DX8Wrapper::Init() - Getting Direct3DCreate8 function pointer...\n");
-		Direct3DCreate8Ptr = Is_Compat_D3D9() ? Create8Override : (Direct3DCreate8Type) GetProcAddress(D3D8Lib, "Direct3DCreate8");
+		Direct3DCreate8Ptr = Create8Override ? Create8Override : (Direct3DCreate8Type) GetProcAddress(D3D8Lib, "Direct3DCreate8");
 		if (Direct3DCreate8Ptr == nullptr) {
 			fprintf(stderr, "ERROR: DX8Wrapper::Init() - Failed to get Direct3DCreate8 function\n");
 			return false;

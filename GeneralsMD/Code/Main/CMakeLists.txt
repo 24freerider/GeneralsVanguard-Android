@@ -10,7 +10,9 @@ if("${CMAKE_SYSTEM}" MATCHES "Windows")
     set_target_properties(z_generals PROPERTIES OUTPUT_NAME "generalszh${RTS_BUILD_OUTPUT_SUFFIX}")
 elseif(ANDROID)
     set_target_properties(z_generals PROPERTIES OUTPUT_NAME main)
-    target_link_libraries(z_generals PRIVATE log)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/android/renderer/d3d8gles ${CMAKE_BINARY_DIR}/android-d3d8gles)
+    target_sources(z_generals PRIVATE GXAndroidGraphics.cpp)
+    target_link_libraries(z_generals PRIVATE d3d8gles log)
     if(RTS_BUILD_OPTION_FFMPEG)
         # FFmpeg's AArch64 assembly addresses internal tables directly.
         target_link_options(z_generals PRIVATE

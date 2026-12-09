@@ -73,6 +73,9 @@
 #include "Common/version.h"  // GeneralsX: Version class + TheVersion extern
 #include "GXStderrLog.h"     // desync evidence on disk
 #include "GXCrashLog.h"      // one crash log per crash, in our folder
+#ifdef __ANDROID__
+#include "GXAndroidGraphics.h"
+#endif
 #include "SDL3Device/GameClient/GXTouchPan.h"  // Android one-finger map scroll
 #include "GameClient/SaveLoadFeedback.h"  // TheGXCrashLogWriter
 #include "gitinfo.h"
@@ -754,6 +757,7 @@ int main(int argc, char* argv[])
 		// This prevents LLVM SIGSEGV crash during Vulkan driver enumeration
 		// Must be done here, not in SDL3GameEngine::init() which is too late
 		fprintf(stderr, "INFO: Initializing SDL3 video subsystem...\n");
+		bool useVulkan = true;
 #if defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
 		// All mouse events are synthesized by the gesture translator in
 		// SDL3GameEngine.cpp; SDL's automatic touch->mouse synthesis would
@@ -761,6 +765,9 @@ int main(int argc, char* argv[])
 		SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 #endif
 #ifdef __ANDROID__
+		useVulkan = GXAndroidUsesVulkan();
+		if (!useVulkan)
+			SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
 		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
 		// A stylus (S Pen) is a mouse: tip = left button, barrel button = right button, hovering moves the cursor.
@@ -806,8 +813,9 @@ int main(int argc, char* argv[])
 #endif
 
 		// Load Vulkan library for DXVK DirectX8→Vulkan translation
-		fprintf(stderr, "INFO: Loading Vulkan library...\n");
-		if (!SDL_Vulkan_LoadLibrary(nullptr)) {
+		if (useVulkan)
+			fprintf(stderr, "INFO: Loading Vulkan library...\n");
+		if (useVulkan && !SDL_Vulkan_LoadLibrary(nullptr)) {
 #ifdef __ANDROID__
 			const std::string error = SDL_GetError();
 			SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "Vulkan initialization failed: %s", error.c_str());
@@ -820,6 +828,14 @@ int main(int argc, char* argv[])
 			fprintf(stderr, "WARNING: Continuing without Vulkan (may use software rendering)\n");
 #endif
 		}
+#ifdef __ANDROID__
+		if (!useVulkan && !GXAndroidConfigureGles()) {
+			SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "OpenGL ES setup failed: %s", SDL_GetError());
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Generals Vanguard", SDL_GetError(), nullptr);
+			SDL_Quit();
+			return 1;
+		}
+#endif
 #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
 		// Which MoltenVK SDL got (see the SDL_HINT_VULKAN_LIBRARY note
 		// above): the image its vkGetInstanceProcAddr lives in - Frameworks/MoltenVK.framework/MoltenVK when
@@ -834,8 +850,9 @@ int main(int argc, char* argv[])
 #endif
 
 		// Create SDL3 window with Vulkan support
-		fprintf(stderr, "INFO: Creating SDL3 Vulkan window...\n");
-		Uint32 windowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;  // Start hidden, show after D3D init
+		const char *backendName = useVulkan ? "Vulkan" : "OpenGL ES";
+		fprintf(stderr, "INFO: Creating SDL3 %s window...\n", backendName);
+		Uint32 windowFlags = (useVulkan ? SDL_WINDOW_VULKAN : SDL_WINDOW_OPENGL) | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN;
 #if defined(__APPLE__)
 		// Request a native-resolution Metal drawable. Without it the swapchain is built at point size and the
 		// compositor upscales the window (blurry, oversized UI, tiny cursor). Needed on Retina Macs too; no-op at 1.0.
@@ -844,8 +861,8 @@ int main(int argc, char* argv[])
 #ifdef __ANDROID__
 		// GameActivity owns immersive mode. SDL's Android fullscreen request
 		// synchronously waits for a Java surface resize during window creation.
-		windowFlags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE;
-		SDL_Log("Vanguard is creating the Android Vulkan window");
+		windowFlags &= ~SDL_WINDOW_HIDDEN;
+		SDL_Log("Vanguard is creating the Android %s window", backendName);
 #endif
 		TheSDL3Window = SDL_CreateWindow(
 			"Command & Conquer Generals: Zero Hour",
@@ -985,6 +1002,9 @@ int main(int argc, char* argv[])
 #endif
 
 	// Cleanup SDL3 resources
+#ifdef __ANDROID__
+	GXAndroidShutdownGraphics();
+#endif
 	if (TheSDL3Window) {
 		SDL_DestroyWindow(TheSDL3Window);
 		TheSDL3Window = nullptr;

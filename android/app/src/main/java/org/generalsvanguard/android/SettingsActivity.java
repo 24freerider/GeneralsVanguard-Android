@@ -28,6 +28,7 @@ public final class SettingsActivity extends Activity {
     private Map<String, String> options;
     private Spinner fps;
     private Spinner detail;
+    private Spinner renderer;
     private Switch governor;
     private Switch ground;
     private Switch fxLight;
@@ -72,6 +73,8 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout gfx = Ui.card(this, page);
         Ui.heading(this, gfx).setText(R.string.section_graphics);
+        renderer = spinner(gfx, R.string.renderer, R.array.renderer_choices);
+        renderer.setSelection(GameSettings.useVulkan(this) ? 1 : 0);
         ground = toggle(gfx, R.string.ground, R.string.ground_note,
             GameSettings.bool(options, "GXGround", true));
         fxLight = toggle(gfx, R.string.fx_light, R.string.fx_light_note,
@@ -108,6 +111,7 @@ public final class SettingsActivity extends Activity {
         Ui.button(this, page, R.string.reset, false, v -> {
             fps.setSelection(0);
             detail.setSelection(0);
+            renderer.setSelection(0);
             governor.setChecked(true);
             ground.setChecked(true);
             fxLight.setChecked(false);
@@ -163,6 +167,7 @@ public final class SettingsActivity extends Activity {
             GameSettings.stopGame(this);
             GameSettings.write(file, changes);
             GameSettings.setFpsLimit(this, FPS_VALUES[fps.getSelectedItemPosition()]);
+            GameSettings.setUseVulkan(this, renderer.getSelectedItemPosition() == 1);
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
             finish();
         } catch (IOException error) {

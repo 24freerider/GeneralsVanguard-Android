@@ -58,7 +58,8 @@ for ((attempt=0; attempt<30; attempt++)); do
     # SDL3's native logger uses SDL/<category>. The bare SDL tag comes
     # from the Java activity and cannot contain this engine checkpoint.
     if adb logcat -d -s SDL/APP | grep -F 'Vanguard is entering GameMain' >/dev/null; then
-        echo 'Android import screen and native SDL/Vulkan startup passed.'
+        adb logcat -d -s SDL/APP | grep -F 'Vanguard is creating the Android OpenGL ES window'
+        echo 'Android import screen and native SDL/OpenGL ES window startup passed.'
         exit 0
     fi
     sleep 2

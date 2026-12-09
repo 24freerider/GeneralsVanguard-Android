@@ -69,6 +69,7 @@ public final class GameActivity extends SDLActivity {
     /** The launcher's command-line settings (frame-rate cap), chosen in SettingsActivity. */
     @Override
     protected String[] getArguments() {
+        nativeSetenv("VANGUARD_ANDROID_RENDERER", GameSettings.useVulkan(this) ? "vulkan" : "gles");
         return GameSettings.arguments(this);
     }
 

@@ -37,22 +37,6 @@ extern "C" IDirect3D8 *WINAPI Direct3DCreate8_GLES(UINT sdkVersion);
 // framebuffer size stays in sync without waiting for the next Reset().
 extern "C" void d3d8gles_resize(int w, int h);
 
-// GeneralsX @build Android port render-backend picker 07/09/2026 - single
-// source of truth for the Vulkan/GLES/GLES+ANGLE choice, called from every
-// place that needs to agree on it: SDL3Main.cpp (decides which kind of SDL
-// window/EGL surface to create) and dx8wrapper.cpp (decides whether to load
-// libdxvk_d3d8.so or use Direct3DCreate8_GLES). These USED to be two
-// separate copies of the same getenv() check; they drifted out of sync the
-// moment the Setup app's render_backend.cfg picker was added to only one of
-// them (SDL3Main.cpp), so a phone with "Vulkan" selected got a Vulkan SDL
-// window from SDL3Main.cpp but dx8wrapper.cpp still silently loaded the GLES
-// backend underneath it -- SDL_GL_CreateContext then failed ("the specified
-// window isn't an OpenGL window") and nothing ever rendered, while the rest
-// of the engine (audio, game logic) ran fine. Implemented in d3d8gles.cpp
-// (which already links sdl3lib) so both callers -- one of which, WW3D2, does
-// NOT itself link sdl3lib -- can share one implementation instead of each
-// re-reading render_backend.cfg/the env vars themselves.
-extern "C" bool d3d8gles_ShouldUseVulkanBackend();
 // GeneralsX @feature Android port 01/10/2026 Render below the window's resolution: a virtual
 // backbuffer the engine sees as w x h, rendered at renderW x renderH and stretched to the window at
 // present with Snapdragon GSR 1 (gsr != 0) or bilinear. renderW x renderH below w x h is the
@@ -102,7 +86,6 @@ enum {
 	D3D8GLES_UITIME_COUNT        = 3
 };
 extern "C" void d3d8gles_AddUiTiming(int bucket, double microseconds);
-extern "C" bool d3d8gles_ShouldUseANGLE();
 // Vsync off while the engine's frame-rate limit is above the display refresh rate (game speed
 // raised past what the screen shows); applied at the next present. See gles_pipeline.cpp.
 extern "C" void d3d8gles_SetPresentUncapped(bool uncapped);

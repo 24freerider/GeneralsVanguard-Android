@@ -1,6 +1,6 @@
 # Generals Vanguard for Android
 
-This port builds the Zero Hour engine as an Android `arm64-v8a` APK using the NDK. SDL3 handles the window and input, Android DXVK translates Direct3D 8 to Vulkan, OpenAL Soft handles audio, and FFmpeg decodes Bink video. The Android app opens the game directly after the one-time Android file import.
+This port builds the Zero Hour engine as an Android `arm64-v8a` APK using the NDK. SDL3 handles the window and input, OpenAL Soft handles audio, and FFmpeg decodes Bink video. The default renderer translates Direct3D 8 to OpenGL ES using the renderer from MYSOREZ v1.4.3. **Settings → Graphics → Renderer** also offers Vulkan through Android DXVK. A renderer change takes effect when the game restarts.
 
 ## Install
 
@@ -13,7 +13,7 @@ The APK contains the engine, native libraries and license notices. Keep your per
 
 ### Hardware and controls
 
-- ARM64 Android 9 or later and a **Vulkan 1.3** hardware driver with the device features required by the DXVK backend. The actual driver feature set determines compatibility. Adreno, Mali and Xclipse devices use the same APK. Physical coverage across Snapdragon, MediaTek, Exynos and Tensor remains to be established.
+- ARM64 Android 9 or later and **OpenGL ES 3.0**. The optional Vulkan backend requires **Vulkan 1.3** and the driver features DXVK uses. Adreno, Mali and Xclipse devices use the same APK. Physical coverage across Snapdragon, MediaTek, Exynos and Tensor remains to be established.
 - Allow space for both the original files and the private copy during import. Moving a large data pack may take several minutes.
 - Touch uses the upstream mobile controls. Tap to click, drag with one finger to select, long-press for a right click, and use two fingers to zoom or pan. Physical USB and Bluetooth mouse and keyboard events go through the standard SDL3 bindings. The original game bindings apply.
 - The display request targets a mode near 120 Hz at the current panel resolution. Android can choose the refresh rate according to device policy. The game uses a 60 Hz simulation and offers panel-aspect render sizes where the panel permits. Performance depends on GPU, scene, resolution and thermals.
