@@ -73,6 +73,7 @@
 #include "Common/version.h"  // GeneralsX: Version class + TheVersion extern
 #include "GXStderrLog.h"     // desync evidence on disk
 #include "GXCrashLog.h"      // one crash log per crash, in our folder
+#include "SDL3Device/GameClient/GXTouchPan.h"  // Android one-finger map scroll
 #include "GameClient/SaveLoadFeedback.h"  // TheGXCrashLogWriter
 #include "gitinfo.h"
 #include "GameClient/GXEnvAllowList.h"  // GeneralsX: shipped builds ignore every GX_* not on the list
@@ -778,6 +779,10 @@ int main(int argc, char* argv[])
 			fprintf(stderr, "FATAL: Failed to initialize SDL3: %s\n", SDL_GetError());
 			return 1;
 		}
+#ifdef __ANDROID__
+		// One finger on the map scrolls it (Options.ini GXTouchOneFingerPan): a filter in front of the touch translator.
+		GXTouchPanInstall();
+#endif
 
 		// Set DXVK WSI driver before loading Vulkan
 		setenv("DXVK_WSI_DRIVER", "SDL3", 1);
