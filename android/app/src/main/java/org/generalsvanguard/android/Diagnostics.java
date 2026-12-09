@@ -40,6 +40,7 @@ final class Diagnostics {
             out.append(", SoC ").append(Build.SOC_MANUFACTURER).append(' ').append(Build.SOC_MODEL);
         }
         out.append('\n').append("GPU: ").append(gpu()).append('\n');
+        out.append("Renderer: ").append(GameSettings.useVulkan(context) ? "Vulkan / DXVK" : "OpenGL ES").append('\n');
         out.append("Frame-rate setting: ").append(GameSettings.fpsLimit(context)).append('\n');
 
         out.append("\n--- Options.ini ---\n");

@@ -46,6 +46,9 @@
     <string name="section_performance">Performance</string>
     <string name="section_graphics">Graphics</string>
     <string name="renderer">Renderer</string>
+    <string name="copy_diagnostics">Copy text</string>
+    <string name="send_diagnostics">Share…</string>
+    <string name="diagnostics_copied">Diagnostics copied</string>
     <string-array name="renderer_choices">
         <item>OpenGL ES (default)</item>
         <item>Vulkan (DXVK)</item>

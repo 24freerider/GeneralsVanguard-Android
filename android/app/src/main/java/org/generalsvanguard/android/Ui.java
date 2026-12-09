@@ -3,10 +3,13 @@ package org.generalsvanguard.android;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -44,6 +47,13 @@ final class Ui {
         outer.addView(column, new LinearLayout.LayoutParams(
             Math.min(a.getResources().getDisplayMetrics().widthPixels, dp(a, 640)),
             LinearLayout.LayoutParams.WRAP_CONTENT));
+        if (Build.VERSION.SDK_INT >= 35) {
+            scroll.setOnApplyWindowInsetsListener((view, windowInsets) -> {
+                Insets insets = windowInsets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+                return windowInsets;
+            });
+        }
         a.setContentView(scroll);
         return column;
     }

@@ -1,6 +1,10 @@
 package org.generalsvanguard.android;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -133,11 +137,21 @@ public final class SettingsActivity extends Activity {
                 if (isDestroyed()) {
                     return;
                 }
-                android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND)
-                    .setType("text/plain")
-                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Generals Vanguard Android diagnostics")
-                    .putExtra(android.content.Intent.EXTRA_TEXT, report);
-                startActivity(android.content.Intent.createChooser(send, getString(R.string.share_diagnostics)));
+                new AlertDialog.Builder(this)
+                    .setTitle(R.string.share_diagnostics)
+                    .setPositiveButton(R.string.copy_diagnostics, (dialog, button) -> {
+                        getSystemService(ClipboardManager.class).setPrimaryClip(
+                            ClipData.newPlainText(getString(R.string.share_diagnostics), report));
+                        Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show();
+                    })
+                    .setNeutralButton(R.string.send_diagnostics, (dialog, button) -> {
+                        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, "Generals Vanguard Android diagnostics")
+                            .putExtra(Intent.EXTRA_TEXT, report);
+                        startActivity(Intent.createChooser(send, getString(R.string.share_diagnostics)));
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
             });
         }, "diagnostics").start();
     }
