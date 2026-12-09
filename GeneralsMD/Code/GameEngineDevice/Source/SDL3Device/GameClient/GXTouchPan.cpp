@@ -106,7 +106,7 @@ bool gamePoint(float nx, float ny, ICoord2D &out)
 	if (!windowPoints(s_window, nx, ny, x, y))
 		return false;
 	int sx = (int)x, sy = (int)y;
-	SDL3Mouse::scaleMouseCoordinates((int)x, (int)y, s_window, sx, sy);
+	SDL3Mouse::windowToGame((int)x, (int)y, s_window, sx, sy);
 	out.x = sx;
 	out.y = sy;
 	return true;
