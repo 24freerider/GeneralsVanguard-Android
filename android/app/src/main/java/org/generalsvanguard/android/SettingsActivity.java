@@ -33,6 +33,7 @@ public final class SettingsActivity extends Activity {
     private Switch fxLight;
     private Switch fog;
     private Switch money;
+    private Switch debugMenu;
     private SeekBar zoom;
     private TextView zoomLabel;
 
@@ -95,6 +96,11 @@ public final class SettingsActivity extends Activity {
         play.addView(zoom);
         showZoom();
 
+        LinearLayout adv = Ui.card(this, page);
+        Ui.heading(this, adv).setText(R.string.section_advanced);
+        debugMenu = toggle(adv, R.string.debug_menu, R.string.debug_menu_note,
+            GameSettings.bool(options, "DebugMenu", false));
+
         Ui.button(this, page, R.string.save, true, v -> save());
         Ui.button(this, page, R.string.reset, false, v -> {
             fps.setSelection(0);
@@ -105,6 +111,7 @@ public final class SettingsActivity extends Activity {
             fog.setChecked(true);
             money.setChecked(false);
             zoom.setProgress(10 - 2);
+            debugMenu.setChecked(false);
         });
         Ui.button(this, page, R.string.share_diagnostics, false, v -> shareDiagnostics());
     }
@@ -142,6 +149,8 @@ public final class SettingsActivity extends Activity {
         changes.put("GXFxLight", fxLight.isChecked() ? "yes" : "no");
         changes.put("GXFogInterpolation", fog.isChecked() ? "yes" : "no");
         changes.put("ShowMoneyPerMinute", money.isChecked() ? "yes" : "no");
+        // DebugFloatButton.cpp reads exactly "yes".
+        changes.put("DebugMenu", debugMenu.isChecked() ? "yes" : "no");
         changes.put("GXWheelZoomPercent", Integer.toString(zoom.getProgress() + 2));
         Path file = GameSettings.optionsFile(this);
         try {

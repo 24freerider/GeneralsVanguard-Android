@@ -72,4 +72,7 @@
     <string name="save_failed">Settings could not be saved. %1$s</string>
     <string name="share_diagnostics">Share diagnostics (for bug reports)</string>
     <string name="collecting">Collecting device info and log…</string>
+    <string name="section_advanced">Advanced</string>
+    <string name="debug_menu">Debug menu</string>
+    <string name="debug_menu_note">A floating button in the game that opens the Vanguard debug overlay: stats, player panel, camera tuning. Cheats only where the game allows them (not in online matches).</string>
 </resources>
