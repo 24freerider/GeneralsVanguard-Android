@@ -2,7 +2,7 @@
     <string name="app_name">Generals Vanguard</string>
     <string name="step1">Step 1: your Zero Hour game files</string>
     <string name="step1_done">Step 1: Zero Hour game files ✓</string>
-    <string name="step2">Step 2: Vanguard data ZIP (gxreq_….zip, optionally gxopt_….zip and gxmdl_….zip)</string>
+    <string name="step2">Step 2: Vanguard data. Download it like the launcher, or choose a ZIP (gxreq_….zip).</string>
     <string name="step2_done">Step 2: Vanguard data ✓ %1$s</string>
     <string name="play">Play</string>
     <string name="play_offline">Play without Vanguard data (offline only)</string>
@@ -17,4 +17,14 @@
     <string name="importing">Importing… this can take a few minutes.</string>
     <string name="import_failed">Import failed. %1$s</string>
     <string name="update_done">Added %1$d ZIP file(s).</string>
+    <string name="download_data">Download Vanguard data (like the launcher)</string>
+    <string name="checking">Checking for Vanguard data updates…</string>
+    <string name="download_title">Vanguard data</string>
+    <string name="download_confirm">Download %1$d MB of Vanguard data? Use Wi-Fi for large downloads.</string>
+    <string name="download_start">Download</string>
+    <string name="downloading_start">Starting the download…</string>
+    <string name="downloading">Downloading %1$s: %2$d / %3$d MB</string>
+    <string name="download_done">Vanguard data is up to date. Tap Play.</string>
+    <string name="download_current">You already have the newest Vanguard data.</string>
+    <string name="download_failed">Download failed. %1$s</string>
 </resources>

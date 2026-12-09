@@ -33,6 +33,7 @@ public final class SetupActivity extends Activity {
     private Button selectFolder;
     private Button update;
     private Button play;
+    private Button download;
     private Button playOffline;
     private TextView step1;
     private TextView step2;
@@ -44,8 +45,9 @@ public final class SetupActivity extends Activity {
         Intent intent = getIntent();
         List<Uri> shared = sharedZips(intent);
         boolean manage = ACTION_MANAGE_DATA.equals(intent.getAction()) || !shared.isEmpty();
-        if (!manage && hasGameData() && hasVanguardData()) {
-            openGame();
+        boolean ready = !manage && hasGameData() && hasVanguardData();
+        if (ready && gameRunning()) {
+            openGame(); // Back to the running game, as before.
             return;
         }
 
@@ -79,6 +81,7 @@ public final class SetupActivity extends Activity {
 
         // Step 2: the Vanguard data ZIPs of the release desktop players run.
         step2 = heading(layout, inset);
+        download = button(layout, R.string.download_data, v -> checkForData(true));
         update = button(layout, R.string.update_data, v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
@@ -92,7 +95,149 @@ public final class SetupActivity extends Activity {
         showStatus(null);
         if (!shared.isEmpty()) {
             startImport(PICK_UPDATE, shared);
+        } else if (ready) {
+            // Like the desktop launcher: look for new Vanguard data, then start the game.
+            checkForData(false);
         }
+    }
+
+    private Path dataDir() {
+        return getFilesDir().toPath().resolve("GameData");
+    }
+
+    /**
+     * Reads the signed manifest and lists the data ZIPs not installed yet. interactive: the
+     * player pressed the button, so report every outcome. Otherwise this is the start-up check:
+     * nothing new, no network or any failure starts the game, as the launcher does.
+     */
+    private void checkForData(boolean interactive) {
+        if (importer != null) {
+            return;
+        }
+        importer = new Thread(() -> {
+            String failure = null;
+            VanguardDownloader.Manifest manifest = null;
+            List<VanguardDownloader.Artifact> missing = new ArrayList<>();
+            try {
+                manifest = VanguardDownloader.fetchManifest(interactive ? 15000 : 4000);
+                long held = GameDataImporter.manifestOrdinal(dataDir());
+                if (manifest.ordinal < held) {
+                    throw new IOException("The published Vanguard manifest is older than the installed one.");
+                }
+                List<String> installed = GameDataImporter.importedZipNames(dataDir());
+                for (VanguardDownloader.Artifact a : manifest.data()) {
+                    if (!installed.contains(a.name)) {
+                        missing.add(a);
+                    }
+                }
+            } catch (IOException | RuntimeException error) {
+                Log.w("Vanguard", "Vanguard data check failed", error);
+                failure = getString(R.string.download_failed, error.getLocalizedMessage());
+            }
+            String message = failure;
+            VanguardDownloader.Manifest found = manifest;
+            runOnUiThread(() -> {
+                importer = null;
+                if (isDestroyed()) {
+                    return;
+                }
+                if (!interactive && (message != null || missing.isEmpty())) {
+                    openGame();
+                } else if (message != null) {
+                    showStatus(message);
+                } else if (missing.isEmpty()) {
+                    showStatus(getString(R.string.download_current));
+                } else {
+                    confirmDownload(found, missing);
+                }
+            });
+        }, "vanguard-data-check");
+        showStatus(null, getString(R.string.checking));
+        importer.start();
+    }
+
+    private void confirmDownload(VanguardDownloader.Manifest manifest,
+            List<VanguardDownloader.Artifact> missing) {
+        long bytes = 0;
+        StringBuilder names = new StringBuilder();
+        for (VanguardDownloader.Artifact a : missing) {
+            bytes += a.size;
+            names.append("\n• ").append(a.name);
+        }
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(R.string.download_title)
+            .setMessage(getString(R.string.download_confirm, bytes / (1024 * 1024)) + names)
+            .setPositiveButton(R.string.download_start, (d, w) -> downloadData(manifest, missing))
+            .setNegativeButton(hasVanguardData() ? R.string.play : android.R.string.cancel, (d, w) -> {
+                if (hasVanguardData()) {
+                    openGame();
+                } else {
+                    showStatus(null);
+                }
+            })
+            .setCancelable(false)
+            .show();
+    }
+
+    private void downloadData(VanguardDownloader.Manifest manifest,
+            List<VanguardDownloader.Artifact> missing) {
+        Path storage = getFilesDir().toPath();
+        importer = new Thread(() -> {
+            String failure = null;
+            Path dir = getCacheDir().toPath().resolve("vanguard-download");
+            try {
+                GameDataImporter.deleteTree(dir);
+                java.nio.file.Files.createDirectories(dir);
+                // Phase one, as in the launcher: fetch and verify everything before touching the game.
+                List<Path> files = new ArrayList<>();
+                for (VanguardDownloader.Artifact a : missing) {
+                    files.add(VanguardDownloader.download(manifest, a, dir, (name, done, total) ->
+                        runOnUiThread(() -> status.setText(getString(R.string.downloading, name,
+                            done / (1024 * 1024), total / (1024 * 1024))))));
+                }
+                // Phase two: unpack into the game data.
+                stopGame();
+                runOnUiThread(() -> status.setText(R.string.importing));
+                for (int i = 0; i < files.size(); ++i) {
+                    try (InputStream source = java.nio.file.Files.newInputStream(files.get(i))) {
+                        GameDataImporter.updateFromZip(source, storage);
+                    }
+                    GameDataImporter.recordZip(storage, missing.get(i).name);
+                }
+                GameDataImporter.recordManifestOrdinal(dataDir(), manifest.ordinal);
+            } catch (IOException | RuntimeException error) {
+                Log.e("Vanguard", "Vanguard data download failed", error);
+                failure = getString(R.string.download_failed, error.getLocalizedMessage());
+            } finally {
+                try {
+                    GameDataImporter.deleteTree(dir);
+                } catch (IOException ignored) {
+                    // The cache folder is the system's to clear.
+                }
+            }
+            String message = failure;
+            runOnUiThread(() -> {
+                importer = null;
+                if (!isDestroyed()) {
+                    showStatus(message != null ? message : getString(R.string.download_done));
+                }
+            });
+        }, "vanguard-data-download");
+        showStatus(null, getString(R.string.downloading_start));
+        importer.start();
+    }
+
+    private boolean gameRunning() {
+        ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
+        if (processes != null) {
+            for (ActivityManager.RunningAppProcessInfo info : processes) {
+                if (info.processName.endsWith(":game") && info.uid == Process.myUid()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private TextView heading(LinearLayout layout, int inset) {
@@ -162,6 +307,10 @@ public final class SetupActivity extends Activity {
     }
 
     private void showStatus(String message) {
+        showStatus(message, null);
+    }
+
+    private void showStatus(String message, String busyText) {
         boolean busy = importer != null;
         boolean ready = hasGameData();
         boolean vanguard = ready && hasVanguardData();
@@ -172,10 +321,11 @@ public final class SetupActivity extends Activity {
         select.setEnabled(!busy && !ready);
         selectFolder.setEnabled(!busy && !ready);
         update.setEnabled(!busy && ready);
+        download.setEnabled(!busy && ready);
         play.setEnabled(!busy && vanguard);
         playOffline.setVisibility(ready && !vanguard ? android.view.View.VISIBLE : android.view.View.GONE);
         playOffline.setEnabled(!busy);
-        status.setText(busy ? getString(R.string.importing) : message != null ? message :
+        status.setText(busy ? (busyText != null ? busyText : getString(R.string.importing)) : message != null ? message :
             getString(!ready ? R.string.select_data : vanguard ? R.string.ready : R.string.manage_data));
     }
 

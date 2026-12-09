@@ -62,6 +62,29 @@ final class GameDataImporter {
         }
     }
 
+    static final String ORDINAL_FILE = ".vanguard-manifest-ordinal";
+
+    static List<String> importedZipNames(Path data) {
+        try {
+            return Files.readAllLines(data.resolve(IMPORT_LOG));
+        } catch (IOException error) {
+            return new ArrayList<>();
+        }
+    }
+
+    /** The newest signed manifest the data came from; an older one is a rollback (gxlaunch.c). */
+    static long manifestOrdinal(Path data) {
+        try {
+            return Long.parseLong(new String(Files.readAllBytes(data.resolve(ORDINAL_FILE))).trim());
+        } catch (IOException | NumberFormatException error) {
+            return 0;
+        }
+    }
+
+    static void recordManifestOrdinal(Path data, long ordinal) throws IOException {
+        Files.write(data.resolve(ORDINAL_FILE), Long.toString(ordinal).getBytes());
+    }
+
     static synchronized void recordZip(Path privateStorage, String name) throws IOException {
         if (name == null || name.isEmpty()) {
             return;

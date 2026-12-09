@@ -23,6 +23,10 @@ adb shell run-as "$package" mkdir -p files/GameData/GeneralsXPatch
 adb shell run-as "$package" touch files/GameData/INIZH.big
 adb shell run-as "$package" touch files/GameData/GeneralsXPatch/smoke.big
 adb shell am force-stop "$package"
+# Offline, the start-up Vanguard data check fails fast and the app opens the game, as the
+# launcher does. Online it would offer the published data, which this test does not want.
+adb shell svc wifi disable || true
+adb shell svc data disable || true
 adb logcat -c
 adb shell am start -W -n "$package/.SetupActivity"
 
