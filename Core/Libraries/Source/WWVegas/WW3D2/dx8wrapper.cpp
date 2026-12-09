@@ -2449,14 +2449,28 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 	** - if in windowed mode, the backbuffer must use the current display format.
 	** - the depth buffer must use
 	*/
-	// GeneralsX: Windows borderless is a windowed present, so it takes the
-	// windowed branch's desktop format. The SDL3 platforms keep the exclusive branch they always had.
-	if (IsWindowed || Win32_Presents_Borderless()) {
+	// Android presents to a window surface even when the game fills the screen.
+	// Its surface size need not be listed as an exclusive D3D adapter mode.
+#ifdef __ANDROID__
+	const bool useWindowedFormats = _PresentParameters.Windowed;
+#else
+	const bool useWindowedFormats = IsWindowed || Win32_Presents_Borderless();
+#endif
+	if (useWindowedFormats) {
 
 		GxModeSearch = -1;
 		D3DDISPLAYMODE desktop_mode;
 		::ZeroMemory(&desktop_mode, sizeof(D3DDISPLAYMODE));
+#ifdef __ANDROID__
+		// Query capabilities against a D3D color format independently of the
+		// Android compositor format. DXVK converts the backbuffer when presenting.
+		desktop_mode.Format = D3DFMT_X8R8G8B8;
+		if (FAILED(D3DInterface->CheckDeviceType(CurRenderDevice, WW3D_DEVTYPE,
+			desktop_mode.Format, desktop_mode.Format, TRUE)))
+			return false;
+#else
 		D3DInterface->GetAdapterDisplayMode( CurRenderDevice, &desktop_mode );
+#endif
 
 		DisplayFormat=_PresentParameters.BackBufferFormat = desktop_mode.Format;
 
@@ -2476,7 +2490,7 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 			return false;
 		}
 
-		if (BitDepth==32 && D3DInterface->CheckDeviceType(0,D3DDEVTYPE_HAL,desktop_mode.Format,D3DFMT_A8R8G8B8, TRUE) == D3D_OK)
+		if (BitDepth==32 && D3DInterface->CheckDeviceType(CurRenderDevice,WW3D_DEVTYPE,desktop_mode.Format,D3DFMT_A8R8G8B8, TRUE) == D3D_OK)
 		{	//promote 32-bit modes to include destination alpha
 			_PresentParameters.BackBufferFormat = D3DFMT_A8R8G8B8;
 		}
@@ -2573,7 +2587,7 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 			CurRenderDevice,
 			D3DDEVTYPE_HAL,
 			_PresentParameters.BackBufferFormat,
-			IsWindowed || Win32_Presents_Borderless(),
+			useWindowedFormats,
 			MultiSampleAntiAliasing
 		);
 
@@ -2581,7 +2595,7 @@ bool DX8Wrapper::Set_Render_Device(int dev, int width, int height, int bits, int
 			CurRenderDevice,
 			D3DDEVTYPE_HAL,
 			_PresentParameters.AutoDepthStencilFormat,
-			IsWindowed || Win32_Presents_Borderless(),
+			useWindowedFormats,
 			MultiSampleAntiAliasing
 		);
 
