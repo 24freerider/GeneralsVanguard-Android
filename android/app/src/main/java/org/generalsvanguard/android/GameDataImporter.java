@@ -151,11 +151,14 @@ final class GameDataImporter {
         try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(source))) {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
-                Path target = staging.resolve(entry.getName().replace('\\', '/')).normalize();
-                if (!target.startsWith(staging) || target.equals(staging)) {
+                // Windows ZIPs (PowerShell Compress-Archive) separate folders with '\\', so a
+                // folder entry ends in '\\' and ZipEntry.isDirectory() does not see it.
+                String name = entry.getName().replace('\\', '/');
+                Path target = staging.resolve(name).normalize();
+                if (!target.startsWith(staging)) {
                     throw new IOException("The ZIP contains an invalid path.");
                 }
-                if (entry.isDirectory()) {
+                if (name.endsWith("/") || target.equals(staging)) {
                     Files.createDirectories(target);
                 } else {
                     Files.createDirectories(target.getParent());
