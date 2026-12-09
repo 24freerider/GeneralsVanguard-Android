@@ -11,7 +11,7 @@
     <string name="update_data">Add Vanguard data ZIP</string>
     <string name="manage_data_short">Vanguard data</string>
     <string name="manage_data_long">Add or update Vanguard data</string>
-    <string name="select_data">Choose the Zero Hour folder that contains INIZH.big and the other BIG archives, or a ZIP of its contents.</string>
+    <string name="select_data">Choose the Zero Hour folder that contains INIZH.big and the other BIG archives. The app then downloads the Vanguard data by itself.</string>
     <string name="manage_data">Now add the Vanguard data ZIP of the same release PC players run. You can select several ZIPs at once.</string>
     <string name="ready">Everything is ready. For a new Vanguard release, add its data ZIP here again (long-press the app icon, Vanguard data).</string>
     <string name="importing">Importing… this can take a few minutes.</string>

@@ -98,6 +98,9 @@ public final class SetupActivity extends Activity {
         } else if (ready) {
             // Like the desktop launcher: look for new Vanguard data, then start the game.
             checkForData(false);
+        } else if (!manage && hasGameData()) {
+            // Zero Hour is in but Vanguard data is not: fetch it without being asked.
+            checkForData(true);
         }
     }
 
@@ -381,7 +384,9 @@ public final class SetupActivity extends Activity {
                     return;
                 }
                 if (message == null && !updated) {
-                    showStatus(null); // Zero Hour imported: continue with step 2.
+                    // Zero Hour imported: step 2 runs by itself, as the launcher would.
+                    showStatus(null);
+                    checkForData(true);
                 } else {
                     showStatus(message != null ? message :
                         getString(R.string.update_done, uris.size()));

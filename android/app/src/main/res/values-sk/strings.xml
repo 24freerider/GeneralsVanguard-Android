@@ -10,7 +10,7 @@
     <string name="update_data">Pridať ZIP s dátami Vanguardu</string>
     <string name="manage_data_short">Dáta Vanguardu</string>
     <string name="manage_data_long">Pridať alebo aktualizovať dáta Vanguardu</string>
-    <string name="select_data">Vyberte priečinok Zero Hour, v ktorom je INIZH.big a ostatné .big súbory, alebo ZIP s jeho obsahom.</string>
+    <string name="select_data">Vyberte priečinok Zero Hour, v ktorom je INIZH.big a ostatné .big súbory. Dáta Vanguardu potom aplikácia stiahne sama.</string>
     <string name="manage_data">Teraz pridajte ZIP s dátami Vanguardu z tej istej verzie, akú majú hráči na PC. Naraz môžete vybrať viac ZIPov.</string>
     <string name="ready">Všetko je pripravené. Pri novej verzii Vanguardu sem pridajte jej dátový ZIP (podržte ikonu aplikácie, Dáta Vanguardu).</string>
     <string name="importing">Načítavam… môže to trvať pár minút.</string>
