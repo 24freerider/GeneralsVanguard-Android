@@ -1,0 +1,78 @@
+# Generals Vanguard Android: handoff notes
+
+The state of the port as of 9 Dec 2026, for whoever continues it. Branch: `claude/android-crossplay-sync`.
+Last good APK: Actions run 48246856770 (build + emulator smoke test passed, SimID pinned).
+
+## What works
+
+- **App flow** (`android/app/src/main/java/org/generalsvanguard/android/`):
+  - `SetupActivity`: the launcher menu, in English. Step 1 imports the player's Zero Hour folder or a ZIP of it.
+    Step 2 downloads the Vanguard data the way the PC launcher does (`VanguardDownloader`). Then Play.
+  - `VanguardDownloader` + `Ed25519`: read the signed manifest `https://dl.wh1ter0se.dev/gxmanifest.txt`
+    (`payload|signature`, Ed25519 public key from `scripts/build/windows/launcher/gxlaunch.c`). It downloads the
+    `gxreq_/gxopt_/gxmdl_` ZIPs and checks the size and SHA-256 prefix of each.
+  - `GameDataImporter`: unpacks them. Windows ZIPs use `\` separators, also on folder entries.
+  - `SettingsActivity` + `GameSettings`: write `files/Profile/Options.ini` (the `Key = Value` lines of
+    UserPreferences). The frame-rate cap is passed to the game as `-fps N` / `-noFPSLimit` (`GameActivity.getArguments`).
+    Settings: frame-rate cap, StaticGameLOD, GXLookGovernor, GXGround, GXFxLight, GXFogInterpolation, ShowMoneyPerMinute,
+    GXWheelZoomPercent, DebugMenu, GXTouchOneFingerPan.
+  - `Diagnostics`: Settings → Share diagnostics. Sends the device, GPU (GL_RENDERER), Options.ini, the logs and logcat
+    as text.
+- **Cross-play with PC**: the SimID source ID is pinned to the official release
+  (`resources/gitinfo/simsourcedigest_watcher.cmake` `SIMDIGEST_PIN_*`, `scripts/build/android/simid-pin.py`,
+  `android/upstream.txt`). The pin applies only while the port's edits to the hashed files equal the reviewed delta
+  (`simid-pin.py --check`; `--show-delta`, then `--accept` after review). **Do not edit files listed in the watcher**
+  (e.g. `SDL3GameEngine.cpp`, `W3DDisplay.cpp`, `InGameUI.cpp`). Put new code in separate files, as `GXTouchPan.cpp`
+  does.
+- **Upstream sync**: `.github/workflows/android-upstream-sync.yml` checks daily for a new upstream tag.
+- **stderr log** on Android: `files/Profile/generals-stderr.log`, also in logcat with tag `GX`
+  (`GeneralsMD/Code/Main/GXStderrLog.cpp`, `__ANDROID__` branch).
+- **Touch**: `GeneralsMD/Code/GameEngineDevice/Source/SDL3Device/GameClient/GXTouchPan.cpp` is an SDL event filter in
+  front of the stock gesture translator:
+  - one finger on the map scrolls the camera,
+  - a tap, a held press or two fingers go through unchanged,
+  - it is installed in `SDL3Main.cpp` and updated per frame from `SDL3Mouse::update`.
+
+  The S Pen is a mouse (`SDL_HINT_PEN_TOUCH_EVENTS=0`). The player has not confirmed on the phone that either works.
+
+## Open problem: graphics
+
+The renderer is DXVK (d3d8to9 → D3D9 → Vulkan), the Android fork `molotovgit/dxvk` at `b77ea3c`, built by
+`scripts/build/android/build-dxvk.sh` with the patches in `Patches/dxvk-android-*.patch`. The player's phone has no
+`textureCompressionBC`, so the fork decodes DXT to RGBA8 on the CPU (`src/d3d9/d3d9_device.cpp`
+`UpdateTextureFromBuffer`, `src/d3d9/d3d9_bc_decode.h`).
+
+- **Fixed** (`Patches/dxvk-android-bc-upload.patch`): the decode read the whole destination level from the source and
+  ignored SrcOffset/DestOffset. Parts of other textures ended up in water, smoke and dialogs (ghost UI atlas, black
+  squares). The last screenshot shows grey smoke and the ghost image gone.
+- **Still broken** (last screenshot, Zero Hour skirmish):
+  - buildings are drawn flat, without textures (solid brown or black sides),
+  - the command bar buttons are empty (no cameo icons),
+  - the minimap (radar) is black.
+
+  These all suggest textures that never receive data. Candidates to check, in this order:
+  1. **Mip levels and textures not filled through `UpdateTextureFromBuffer`.** Managed DXT textures may be uploaded on
+     another DXVK path that copies raw BC blocks into the RGBA8 image, or not at all. Look for every use of
+     `ConversionFormatInfo` and `MapTexture` in `d3d9_device.cpp` / `d3d9_common_texture.cpp`, e.g.
+     `UploadManagedTexture(s)` and `D3D9DeviceEx::UpdateTexture`. Check that each path for DXT on a no-BC device decodes.
+  2. **Textures the game creates in D3DPOOL_DEFAULT or as render targets**: the radar is a texture the game draws
+     into with LockRect, and the cameo icons come from an atlas. Check `LockRect` on DEFAULT-pool converted textures
+     and on `D3DUSAGE_DYNAMIC`.
+  3. **Formats the fork maps to VK_FORMAT_UNDEFINED** on Mali/Xclipse (e.g. 16-bit A1R5G5B5, A4R4G4B4, R5G6B5,
+     X4R4G4B4). Check `CheckDeviceFormat` answers against what the GPU supports, and look in the DXVK log for
+     "unsupported format" lines.
+- To see what fails, set `DXVK_LOG_LEVEL=info`. The game sets it to `none` only on iOS. The log goes to
+  `files/Profile/dxvk/` and is included in Share diagnostics. Ask the player for the diagnostics text (choose Copy in
+  the share sheet).
+- **Alternative**: the MYSOREZ Android port (`github.com/MYSOREZ/GeneralsZH-Android-Port`) has a GLES3 D3D8 renderer
+  (`Core/Libraries/Source/d3d8gles`). It could be plugged in through `DX8Wrapper::Create8Override`. Large job; check GL
+  context thread affinity (dx8wrapper has a render thread).
+
+## Build and CI
+
+- `.github/workflows/android-arm64.yml` builds the native engine, DXVK and the APK, then runs
+  `scripts/build/android/smoke-test.sh` on an emulator. Run it with
+  `gh workflow run android-arm64.yml --ref claude/android-crossplay-sync`. A run takes about 30 min. The APK is the
+  `GeneralsVanguard-arm64` artifact.
+- When the native build fails, the log prints the `error:` lines (grep in the workflow step).
+- The game runs in the `:game` process (`GameActivity`). Saving settings or importing data ends it first.
