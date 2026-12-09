@@ -139,11 +139,6 @@ int main()
     device->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1, 0);
     const D3DVIEWPORT8 worldViewport = {0, 0, 80, 64, 0, 1};
     assert(SUCCEEDED(device->SetViewport(&worldViewport)));
-    smallDepth->Release();
-    smallSurface->Release();
-    smallTarget->Release();
-    depth->Release();
-    backbuffer->Release();
     device->BeginScene();
     draw(blue, 0, 0, 80, 64, 0.25f, 0.25f, 0.25f);
     draw(green, 0, 0, 80, 64, 0.75f, 0.25f, 0.25f);
@@ -164,7 +159,46 @@ int main()
     pixel("Transparent UI atlas tile", 20, 40, {0, 0, 255});
     pixel("Transparent lower BC1 mip with an opaque top mip", 48, 8, {0, 0, 255});
     pixel("Diffuse alpha zero leaves opaque atlas cell invisible", 60, 44, {0, 0, 255});
+
+    // Both texture sampling and CopyRects must address an offscreen surface
+    // from its top, including when its geometry is subject to face culling.
+    device->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_TEX1);
+    device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    device->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
+    device->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+    assert(SUCCEEDED(device->SetRenderTarget(smallSurface, smallDepth)));
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff000000, 1, 0);
+    const D3DVIEWPORT8 lowerHalf = {0, 16, 80, 16, 0, 1};
+    assert(SUCCEEDED(device->SetViewport(&lowerHalf)));
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff00ff00, 1, 0);
+    assert(SUCCEEDED(device->SetViewport(&smallViewport)));
+    device->BeginScene();
+    draw(blue, 0, 0, 80, 16, 0.5f, 0.25f, 0.25f);
+    device->EndScene();
+    assert(SUCCEEDED(device->SetRenderTarget(backbuffer, depth)));
+    device->BeginScene();
+    draw(smallTarget, 8, 8, 40, 56, 0.5f, 0.0f, 0.0f, 1.0f);
+    device->EndScene();
+    pixel("Render target texture samples the top row at v=0", 20, 12, {0, 0, 255});
+    pixel("Render target texture samples the bottom row at v=1", 20, 52, {0, 255, 0});
+    IDirect3DSurface8 *copy = nullptr;
+    assert(SUCCEEDED(device->CreateImageSurface(80, 32, D3DFMT_A8R8G8B8, &copy)));
+    assert(SUCCEEDED(device->CopyRects(smallSurface, nullptr, 0, copy, nullptr)));
+    assert(SUCCEEDED(copy->LockRect(&locked, nullptr, D3DLOCK_READONLY)));
+    uint32_t firstPixel, lastRow;
+    const auto *pixels = static_cast<const uint8_t *>(locked.pBits);
+    std::memcpy(&firstPixel, pixels, sizeof(firstPixel));
+    std::memcpy(&lastRow, pixels + locked.Pitch * 31, sizeof(lastRow));
+    std::printf("CopyRects top and bottom: %08x,%08x\n", firstPixel, lastRow);
+    assert(firstPixel == 0xff0000ff && lastRow == 0xff00ff00);
+    assert(SUCCEEDED(copy->UnlockRect()));
+    copy->Release();
     device->SetTexture(0, nullptr);
+    smallDepth->Release();
+    smallSurface->Release();
+    smallTarget->Release();
+    depth->Release();
+    backbuffer->Release();
     mips->Release();
     atlas->Release();
     green->Release();

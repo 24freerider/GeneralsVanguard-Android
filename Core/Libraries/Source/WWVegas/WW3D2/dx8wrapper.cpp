@@ -455,7 +455,7 @@ void DX8Wrapper::Pillarbox_End()
 	DWORD depthWrite = TRUE;
 	D3DDevice->GetRenderState(D3DRS_ZENABLE, &depthTest);
 	D3DDevice->GetRenderState(D3DRS_ZWRITEENABLE, &depthWrite);
-	D3DDevice->SetTexture(0, s_offscreenTex);
+	Set_DX8_Texture(0, s_offscreenTex);
 	Set_DX8_Render_State(D3DRS_ZENABLE, FALSE);
 	Set_DX8_Render_State(D3DRS_ZWRITEENABLE, FALSE);
 	Set_DX8_Render_State(D3DRS_LIGHTING, FALSE);
@@ -479,22 +479,14 @@ void DX8Wrapper::Pillarbox_End()
 	float x0 = (float)s_dstX - 0.5f, y0 = (float)s_dstY - 0.5f;
 	float x1 = (float)(s_dstX + s_dstW) - 0.5f, y1 = (float)(s_dstY + s_dstH) - 0.5f;
 	struct BV { float x, y, z, rhw; float u, v; };
-	float top = 0.0f;
-#ifdef __ANDROID__
-	// An EGL render target has a bottom-origin texture. This is the fallback
-	// blit when the GLES virtual backbuffer could not be allocated.
-	if (s_configureVirtualBackbuffer)
-		top = 1.0f;
-#endif
-	const float bottom = 1.0f - top;
 	BV quad[4] = {
-		{x0, y0, 0, 1, 0, top}, {x1, y0, 0, 1, 1, top},
-		{x0, y1, 0, 1, 0, bottom}, {x1, y1, 0, 1, 1, bottom},
+		{x0, y0, 0, 1, 0, 0}, {x1, y0, 0, 1, 1, 0},
+		{x0, y1, 0, 1, 0, 1}, {x1, y1, 0, 1, 1, 1},
 	};
 	D3DDevice->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_TEX1);
 	D3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(BV));
 	DX8Wrapper::Record_Direct_Draw();	// [GXGFX] dc=
-	D3DDevice->SetTexture(0, nullptr);
+	Set_DX8_Texture(0, nullptr);
 	Set_DX8_Render_State(D3DRS_ZENABLE, depthTest);
 	Set_DX8_Render_State(D3DRS_ZWRITEENABLE, depthWrite);
 }

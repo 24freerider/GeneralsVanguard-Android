@@ -75,6 +75,12 @@ The renderer is DXVK (d3d8to9 → D3D9 → Vulkan), the Android fork `molotovgit
 - The ARM64 libraries and the APK built locally with Zero Hour SimID `02449845`. Signature, ARM64 ELF and 16 KiB ZIP alignment checks passed. A standalone Java check accepted a valid cached ZIP payload and rejected truncated, oversized and modified versions. The game screenshots and reuse through Android's document picker still need physical device verification. Packed 16-bit support, the radar with gameplay radar enabled, texture detail on buildings and the cameo atlas need a gameplay check.
 - **Choose ZIP storage folder** in setup grants access to a folder such as `Documents/Vanguard`. The app verifies the ZIPs there against the signed manifest before reuse. It saves fresh verified downloads there and reuses the folder after a reinstall once the player grants access again. Installed data stays in app storage and is reused across in-place updates.
 
+### DXVK format discovery on Samsung Xclipse 920
+
+The Android 16 report from the SM-S908B running `0.9.93-android.viewport-test` used Vulkan/DXVK. It recorded `m_windowed=0` in the game and `Windowed: true` in DXVK at 2316×1080. The engine's legacy exclusive-mode search found zero modes and left `DisplayFormat` unknown. In that case `DX8Caps` returns before making texture, render-target and depth-format queries. The report showed every queried texture format as unavailable, radar fallback formats, and a D16 buffer without stencil. The driver also exposed `textureCompressionBC=0`, so compressed Vulkan textures depend on the fork's BC conversion.
+
+Android now selects formats for windowed presentation with a validated D3D `X8R8G8B8` adapter format. The existing alpha-capable backbuffer and depth/stencil probes run against it. DXVK still selects and converts to the actual Android swapchain format. This removes the dependency on an exact fullscreen mode and allows each backend to report its real texture support.
+
 ### OpenGL ES renderer
 
 Android defaults to the OpenGL ES renderer from [MYSOREZ v1.4.3](https://github.com/MYSOREZ/GeneralsZH-Android-Port/releases/tag/v1.4.3). The imported source is `Core/Libraries/Source/d3d8gles` at `aeaaf33727eef5e4ba4ab11ccc9a3f7a75867a7e`. Vanguard builds it from `android/renderer/d3d8gles` and uses the platform's EGL and GLES libraries. DXVK is selectable in **Settings → Graphics → Renderer**. The GLES backend advertises the fixed-function path to the engine, which supplies the corresponding render paths for water, terrain and shadows.
@@ -88,6 +94,14 @@ Run `bash scripts/test/android-gles-render-test.sh` on Linux with SDL3 developme
 The OpenGL ES build `0f5df2d` showed a black lower scene with the HUD still visible. The test reproduces this by leaving old depth in a full-size backbuffer, switching through a half-height render target, then clearing the backbuffer for the next scene. The old backend kept the small viewport on the return, so the clear left old depth in the lower half. Its readback there was black. Resetting the viewport to the new colour target on `SetRenderTarget` makes the lower pixel blue, as expected. Returning from a device reset also rebinds the default target.
 
 The same test checks an opaque atlas cell drawn with zero vertex alpha. `D3DTA_DIFFUSE` has value zero, so it must survive shader key generation. The backend now initializes the texture stage defaults when it creates a device and preserves explicit argument values after that. Unsupported COM interface IDs return `E_NOINTERFACE` so engine feature detection cannot mistake the GLES device for a renderer extension. The framebuffer test passes on Mesa both with S3TC and with software BC decoding.
+
+#### Offscreen texture orientation and reference history
+
+MYSOREZ fixed missing terrain textures and unstable UI buttons in [v1.2.0](https://github.com/MYSOREZ/GeneralsZH-Android-Port/releases/tag/v1.2.0) by initializing the GLES depth state and correcting texture-stage operations and bindings. [v1.4.1](https://github.com/MYSOREZ/GeneralsZH-Android-Port/releases/tag/v1.4.1) hid Vulkan after reports of black textures. [v1.4.2](https://github.com/MYSOREZ/GeneralsZH-Android-Port/releases/tag/v1.4.2) corrected animated texture coordinates, which the imported GLES code already includes. [v1.4.3](https://github.com/MYSOREZ/GeneralsZH-Android-Port/releases/tag/v1.4.3) records separate terrain-detail and fog-of-war fixes.
+
+Vanguard's GLES backend rendered D3D8 texture targets with the same row order as the window. An asymmetric test rendered a blue top and green bottom, and sampled green at the top on the previous code. Texture-backed targets now put the D3D top row at GL texture row zero, matching CPU uploads and readbacks. Viewport and clear rectangles follow the same convention. The backend preserves face culling and front/back stencil classification when switching targets, and the fallback pillarbox blit uses ordinary texture coordinates.
+
+The Mesa regression now checks the top and bottom in both texture sampling and `CopyRects`, in addition to the prior depth, atlas alpha and BC1 mip checks. It passes with native S3TC and with software BC decoding. The ARM64 native library built with Zero Hour SimID `02449845`. Gameplay frames on the Xclipse 920 still need comparison in both renderers, including the exit dialog over the shell map, the minimap with an active radar, the command bar and construction-stage textures in a skirmish, with and without Vanguard packs.
 
 ## Build and CI
 

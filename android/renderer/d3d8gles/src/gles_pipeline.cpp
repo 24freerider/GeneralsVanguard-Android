@@ -2017,17 +2017,7 @@ void WebGLPipeline::applyFixedState(WebGLDevice *dev)
 		glDisable(GL_BLEND);
 	}
 
-	// Cull. GeneralsX @build Android port GLES experiment - this used to
-	// assume the vertex shader's clip-space y-negate flipped winding once
-	// relative to D3D screen space (hence the swapped GL_FRONT/GL_BACK
-	// below), compensating for that flip. Now that the y-negate is gone
-	// (see the vertex shader's cpos.y comment), winding order matches D3D's
-	// own directly with glFrontFace at its GL default (GL_CCW), so the
-	// mapping no longer needs the swap: D3DCULL_CW -> GL_BACK,
-	// D3DCULL_CCW -> GL_FRONT. The swapped mapping was silently culling
-	// nearly everything (terrain, video quads) after the y-negate fix,
-	// since front/back faces were now backwards relative to what D3D
-	// intended.
+	// setRenderTarget preserves D3D face classification for both target orientations.
 	if (key.twoSided) {
 		if (all || !prev.twoSided)
 			glDisable(GL_CULL_FACE); // both faces drawn; the stencil op tells them apart
@@ -2834,7 +2824,7 @@ void WebGLPipeline::targetRect(const D3DVIEWPORT8 &vp, GLint *x, GLint *y, GLsiz
 		rtH = m_vbRH;
 	}
 	*x = (GLint)x0;
-	*y = (GLint)(rtH - y1);
+	*y = (GLint)(m_yFlip < 0.0f ? y0 : rtH - y1);
 	*w = (GLsizei)(x1 - x0);
 	*h = (GLsizei)(y1 - y0);
 }
@@ -3852,21 +3842,19 @@ void WebGLPipeline::setRenderTarget(WebGLDevice * /*dev*/, WebGLTexture *tex)
 {
 	if (!m_ctxReady) return;
 
-	if (tex == nullptr) {
+	const auto bindBackbuffer = [this] {
 		glBindFramebuffer(GL_FRAMEBUFFER, backbufferFBO());
 		m_curFBO = backbufferFBO();
 		m_curRTWidth = m_fbWidth;
 		m_curRTHeight = m_fbHeight;
-		// GeneralsX @build Android port GLES experiment - this was +1.0f as
-		// ported from the web build. On a browser canvas, the browser's own
-		// canvas compositing absorbs part of the D3D-to-GL vertical
-		// convention mismatch, so +1.0f was correct there. Android's raw
-		// EGL/ANativeWindow presentation (via SDL_GL_SwapWindow) has no such
-		// implicit correction, and +1.0f produced a confirmed whole-frame
-		// vertical flip on a real device (menu buttons, logo, and the 3D
-		// background all appeared upside down and in reversed top-to-bottom
-		// order, matched against a known-correct reference screenshot).
+		if (m_yFlip < 0.0f) glFrontFace(GL_CCW);
 		m_yFlip = 1.0f;
+	};
+	// The D3D viewport can be numerically identical on targets with different
+	// height or orientation. Recompute the GL viewport after binding.
+	m_haveFixedStateKey = false;
+	if (tex == nullptr) {
+		bindBackbuffer();
 		return;
 	}
 
@@ -3919,29 +3907,18 @@ void WebGLPipeline::setRenderTarget(WebGLDevice * /*dev*/, WebGLTexture *tex)
 	const GLenum status = tex->m_gl.fboStatus;
 	if (status != GL_FRAMEBUFFER_COMPLETE) {
 		WARN_ONCE(s_fboIncomplete, "FBO incomplete: 0x%x (%dx%d fmt=%d)", status, w, h, (int)tex->m_format);
-		glBindFramebuffer(GL_FRAMEBUFFER, backbufferFBO());
-		m_curFBO = backbufferFBO();
-		m_curRTWidth = m_fbWidth;
-		m_curRTHeight = m_fbHeight;
-		// GeneralsX @build Android port GLES experiment - this was +1.0f as
-		// ported from the web build. On a browser canvas, the browser's own
-		// canvas compositing absorbs part of the D3D-to-GL vertical
-		// convention mismatch, so +1.0f was correct there. Android's raw
-		// EGL/ANativeWindow presentation (via SDL_GL_SwapWindow) has no such
-		// implicit correction, and +1.0f produced a confirmed whole-frame
-		// vertical flip on a real device (menu buttons, logo, and the 3D
-		// background all appeared upside down and in reversed top-to-bottom
-		// order, matched against a known-correct reference screenshot).
-		m_yFlip = 1.0f;
+		bindBackbuffer();
 		return;
 	}
 
 	m_curFBO = tex->m_gl.fbo;
 	m_curRTWidth = w;
 	m_curRTHeight = h;
-	// Same y-flip as the backbuffer: D3D's top row then lands in texel row 0,
-	// which is exactly what engine UVs (v=0 = top) expect when sampling.
-	m_yFlip = 1.0f;
+	// Store the D3D top row at texture row 0, as for CPU uploads. Invert
+	// both clip-space Y and GL's front-face convention to preserve culling
+	// and front/back stencil operations on this target.
+	if (m_yFlip > 0.0f) glFrontFace(GL_CW);
+	m_yFlip = -1.0f;
 	// Rendered content supersedes the CPU shadow from now on.
 	tex->m_gl.dirty = false;
 }
@@ -3990,12 +3967,8 @@ void WebGLPipeline::readbackRenderTarget(WebGLTexture *tex)
 	m_perfRTReadbackUs += std::chrono::duration<double, std::micro>(
 		std::chrono::steady_clock::now() - readStart).count();
 
-	// Row 0 of this FBO's texture attachment is D3D's top row (setRenderTarget
-	// keeps m_yFlip at +1 precisely so it lands there), and glReadPixels
-	// numbers rows from attachment row 0 upward -- so the rows come back in
-	// the same order the CPU shadow stores them. No vertical flip here.
-	// Bytes still need RGBA -> BGRA, the inverse of the conversion
-	// prepareLevelUpload() does when pushing an A8R8G8B8 surface to GL.
+	// glReadPixels starts at attachment row 0, which holds the D3D top row.
+	// Convert RGBA to the BGRA layout used by A8R8G8B8 surfaces.
 	for (int y = 0; y < h; y++) {
 		const uint8_t *src = m_rtReadback.data() + (size_t)y * w * 4;
 		uint8_t *dst = s->m_bits.data() + (size_t)y * s->m_pitch;
