@@ -70,4 +70,6 @@
     <string name="reset">Reset to defaults</string>
     <string name="saved">Settings saved.</string>
     <string name="save_failed">Settings could not be saved. %1$s</string>
+    <string name="share_diagnostics">Share diagnostics (for bug reports)</string>
+    <string name="collecting">Collecting device info and log…</string>
 </resources>

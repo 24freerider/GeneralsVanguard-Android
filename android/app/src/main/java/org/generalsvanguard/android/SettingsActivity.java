@@ -106,6 +106,25 @@ public final class SettingsActivity extends Activity {
             money.setChecked(false);
             zoom.setProgress(10 - 2);
         });
+        Ui.button(this, page, R.string.share_diagnostics, false, v -> shareDiagnostics());
+    }
+
+    /** Device, GPU, settings and the recent log, to send with a bug report. */
+    private void shareDiagnostics() {
+        Toast.makeText(this, R.string.collecting, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String report = Diagnostics.report(this);
+            runOnUiThread(() -> {
+                if (isDestroyed()) {
+                    return;
+                }
+                android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Generals Vanguard Android diagnostics")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, report);
+                startActivity(android.content.Intent.createChooser(send, getString(R.string.share_diagnostics)));
+            });
+        }, "diagnostics").start();
     }
 
     private void showZoom() {
