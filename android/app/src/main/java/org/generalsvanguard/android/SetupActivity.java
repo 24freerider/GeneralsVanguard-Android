@@ -9,7 +9,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
-import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -22,6 +21,8 @@ import java.util.List;
 public final class SetupActivity extends Activity {
     /** The launcher shortcut that opens the data screen instead of the game. */
     static final String ACTION_MANAGE_DATA = "org.generalsvanguard.android.MANAGE_DATA";
+    /** The launcher shortcut (and the smoke test) that starts the game without the menu. */
+    static final String ACTION_PLAY = "org.generalsvanguard.android.PLAY";
 
     private static final int PICK_GAME_DATA = 1;
     private static final int PICK_GAME_FOLDER = 2;
@@ -37,6 +38,7 @@ public final class SetupActivity extends Activity {
     private Button playOffline;
     private TextView step1;
     private TextView step2;
+    private TextView step2Note;
 
     @Override
     public void onCreate(Bundle state) {
@@ -46,57 +48,49 @@ public final class SetupActivity extends Activity {
         List<Uri> shared = sharedZips(intent);
         boolean manage = ACTION_MANAGE_DATA.equals(intent.getAction()) || !shared.isEmpty();
         boolean ready = !manage && hasGameData() && hasVanguardData();
-        if (ready && gameRunning()) {
+        if (ready && (gameRunning() || ACTION_PLAY.equals(intent.getAction()))) {
             openGame(); // Back to the running game, as before.
             return;
         }
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setGravity(Gravity.CENTER_HORIZONTAL);
-        int inset = (int) (24 * getResources().getDisplayMetrics().density);
-        layout.setPadding(inset, inset * 2, inset, inset);
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        scroll.addView(layout);
-        setContentView(scroll);
+        LinearLayout page = Ui.page(this);
+        Ui.title(this, page, getString(R.string.app_name), getString(R.string.tagline));
 
-        TextView title = new TextView(this);
-        title.setText(R.string.app_name);
-        title.setTextSize(28);
-        layout.addView(title);
-
-        status = new TextView(this);
-        status.setTextSize(16);
-        status.setPadding(0, inset, 0, inset);
-        layout.addView(status);
+        // The launcher's front: status, Play and Settings.
+        LinearLayout home = Ui.card(this, page);
+        status = Ui.text(this, home, 15, Ui.TEXT);
+        play = Ui.button(this, home, R.string.play, true, v -> openGame());
+        playOffline = Ui.button(this, home, R.string.play_offline, false, v -> openGame());
+        Ui.button(this, home, R.string.settings, false,
+            v -> startActivity(new Intent(this, SettingsActivity.class)));
 
         // Step 1: the player's own Zero Hour files.
-        step1 = heading(layout, inset);
-        selectFolder = button(layout, R.string.import_folder, v -> startActivityForResult(
+        LinearLayout one = Ui.card(this, page);
+        step1 = Ui.heading(this, one);
+        Ui.text(this, one, 13, Ui.MUTED).setText(R.string.step1_note);
+        selectFolder = Ui.button(this, one, R.string.import_folder, false, v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_GAME_FOLDER));
-        select = button(layout, R.string.import_data, v -> startActivityForResult(
+        select = Ui.button(this, one, R.string.import_data, false, v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/zip"), PICK_GAME_DATA));
 
         // Step 2: the Vanguard data ZIPs of the release desktop players run.
-        step2 = heading(layout, inset);
-        download = button(layout, R.string.download_data, v -> checkForData(true));
-        update = button(layout, R.string.update_data, v -> startActivityForResult(
+        LinearLayout two = Ui.card(this, page);
+        step2 = Ui.heading(this, two);
+        step2Note = Ui.text(this, two, 13, Ui.MUTED);
+        download = Ui.button(this, two, R.string.download_data, false, v -> checkForData(true));
+        update = Ui.button(this, two, R.string.update_data, false, v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/zip")
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_UPDATE));
 
-        // Step 3.
-        play = button(layout, R.string.play, v -> openGame());
-        playOffline = button(layout, R.string.play_offline, v -> openGame());
-
         showStatus(null);
         if (!shared.isEmpty()) {
             startImport(PICK_UPDATE, shared);
         } else if (ready) {
-            // Like the desktop launcher: look for new Vanguard data, then start the game.
+            // Like the desktop launcher: look for new Vanguard data while the player looks at the menu.
             checkForData(false);
         } else if (!manage && hasGameData()) {
             // Zero Hour is in but Vanguard data is not: fetch it without being asked.
@@ -144,8 +138,10 @@ public final class SetupActivity extends Activity {
                 if (isDestroyed()) {
                     return;
                 }
-                if (!interactive && (message != null || missing.isEmpty())) {
-                    openGame();
+                if (!interactive && message != null) {
+                    showStatus(getString(R.string.check_failed));
+                } else if (!interactive && missing.isEmpty()) {
+                    showStatus(getString(R.string.ready));
                 } else if (message != null) {
                     showStatus(message);
                 } else if (missing.isEmpty()) {
@@ -243,22 +239,6 @@ public final class SetupActivity extends Activity {
         return false;
     }
 
-    private TextView heading(LinearLayout layout, int inset) {
-        TextView text = new TextView(this);
-        text.setTextSize(18);
-        text.setPadding(0, inset, 0, inset / 3);
-        layout.addView(text);
-        return text;
-    }
-
-    private Button button(LinearLayout layout, int text, android.view.View.OnClickListener listener) {
-        Button button = new Button(this);
-        button.setText(text);
-        button.setOnClickListener(listener);
-        layout.addView(button);
-        return button;
-    }
-
     private boolean hasGameData() {
         return GameDataImporter.hasGameData(getFilesDir().toPath().resolve("GameData"));
     }
@@ -297,16 +277,7 @@ public final class SetupActivity extends Activity {
 
     /** The game runs in its own process and holds its files open; end it before changing them. */
     private void stopGame() {
-        ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-        List<ActivityManager.RunningAppProcessInfo> processes = manager.getRunningAppProcesses();
-        if (processes == null) {
-            return;
-        }
-        for (ActivityManager.RunningAppProcessInfo info : processes) {
-            if (info.processName.endsWith(":game") && info.uid == Process.myUid()) {
-                Process.killProcess(info.pid);
-            }
-        }
+        GameSettings.stopGame(this);
     }
 
     private void showStatus(String message) {
@@ -318,16 +289,17 @@ public final class SetupActivity extends Activity {
         boolean ready = hasGameData();
         boolean vanguard = ready && hasVanguardData();
         step1.setText(getString(ready ? R.string.step1_done : R.string.step1));
-        step2.setText(vanguard ? getString(R.string.step2_done,
+        step2.setText(getString(vanguard ? R.string.step2_done : R.string.step2));
+        step2Note.setText(vanguard ? getString(R.string.step2_installed,
             GameDataImporter.importedZips(getFilesDir().toPath().resolve("GameData"))) :
-            getString(R.string.step2));
-        select.setEnabled(!busy && !ready);
-        selectFolder.setEnabled(!busy && !ready);
-        update.setEnabled(!busy && ready);
-        download.setEnabled(!busy && ready);
-        play.setEnabled(!busy && vanguard);
+            getString(R.string.step2_note));
+        Ui.enable(select, !busy && !ready);
+        Ui.enable(selectFolder, !busy && !ready);
+        Ui.enable(update, !busy && ready);
+        Ui.enable(download, !busy && ready);
+        Ui.enable(play, !busy && vanguard);
         playOffline.setVisibility(ready && !vanguard ? android.view.View.VISIBLE : android.view.View.GONE);
-        playOffline.setEnabled(!busy);
+        Ui.enable(playOffline, !busy);
         status.setText(busy ? (busyText != null ? busyText : getString(R.string.importing)) : message != null ? message :
             getString(!ready ? R.string.select_data : vanguard ? R.string.ready : R.string.manage_data));
     }

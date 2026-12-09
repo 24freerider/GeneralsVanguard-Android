@@ -66,6 +66,12 @@ public final class GameActivity extends SDLActivity {
         return super.createSDLSurface(context);
     }
 
+    /** The launcher's command-line settings (frame-rate cap), chosen in SettingsActivity. */
+    @Override
+    protected String[] getArguments() {
+        return GameSettings.arguments(this);
+    }
+
     @Override
     protected String[] getLibraries() {
         return new String[] {"SDL3", "main"};

@@ -23,12 +23,21 @@ adb shell run-as "$package" mkdir -p files/GameData/GeneralsXPatch
 adb shell run-as "$package" touch files/GameData/INIZH.big
 adb shell run-as "$package" touch files/GameData/GeneralsXPatch/smoke.big
 adb shell am force-stop "$package"
-# Offline, the start-up Vanguard data check fails fast and the app opens the game, as the
-# launcher does. Online it would offer the published data, which this test does not want.
+# The settings screen opens and writes nothing until Save.
+adb shell am start -W -n "$package/.SettingsActivity"
+adb shell uiautomator dump "$ui_xml"
+if ! adb shell cat "$ui_xml" | grep -i 'frame-rate limit' >/dev/null; then
+    adb shell cat "$ui_xml"
+    echo 'The settings screen did not open.'
+    exit 1
+fi
+adb shell am force-stop "$package"
+# Offline, so the menu's Vanguard data check cannot offer the published data. The Play
+# shortcut's action starts the game without the menu.
 adb shell svc wifi disable || true
 adb shell svc data disable || true
 adb logcat -c
-adb shell am start -W -n "$package/.SetupActivity"
+adb shell am start -W -a org.generalsvanguard.android.PLAY -n "$package/.SetupActivity"
 
 for ((attempt=0; attempt<30; attempt++)); do
     # SDL3's native logger uses SDL/<category>. The bare SDL tag comes
