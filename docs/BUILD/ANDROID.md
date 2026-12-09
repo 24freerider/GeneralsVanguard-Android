@@ -31,7 +31,7 @@ The Join Failed dialog names the field that differs. `source DIFFERS` means the 
 
 ## Keeping Vanguard ZIPs on the phone
 
-In **Vanguard data**, tap **Choose ZIP storage folder** and create a folder such as `Documents/Vanguard`. Tap **Install data** after the manifest check. The app checks this folder for each missing ZIP and downloads only missing or invalid ones. Each verified download is saved with its original filename. You can also put matching publisher ZIPs you already own into that folder. Keep them as ZIP files.
+In **Vanguard data**, tap **Choose ZIP storage folder** and create a folder such as `Documents/Vanguard`. Tap **Install data** after the manifest check. The app checks this folder for each missing ZIP and downloads only missing or invalid ones. It saves each verified download under a name containing its signed hash. You can also put matching publisher ZIPs with their original filenames into that folder. Keep them as ZIP files.
 
 Saved ZIPs are in your documents and survive an uninstall. After reinstalling, grant access to the same folder and import your own Zero Hour files again. The app needs the small signed manifest to verify the saved ZIPs. If a debug APK uses a different signing key, Android requires an uninstall and the private profile, saves and base game import need to be restored separately. Old publisher ZIPs in your documents can be removed in your file manager. Files added using **Add Vanguard data ZIP** are merged directly into the game data.
 

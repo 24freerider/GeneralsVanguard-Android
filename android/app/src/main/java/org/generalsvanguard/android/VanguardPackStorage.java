@@ -26,7 +26,10 @@ final class VanguardPackStorage {
 
     Path restore(VanguardDownloader.Artifact artifact, Path staging,
             VanguardDownloader.Progress progress) throws IOException {
-        Uri file = find(artifact.name);
+        Uri file = find(cacheName(artifact));
+        if (file == null) {
+            file = find(artifact.name);
+        }
         if (file == null) {
             return null;
         }
@@ -38,8 +41,8 @@ final class VanguardPackStorage {
         }
     }
 
-    void save(Path source) throws IOException {
-        String name = source.getFileName().toString();
+    void save(VanguardDownloader.Artifact artifact, Path source) throws IOException {
+        String name = cacheName(artifact);
         Uri file = find(name);
         if (file == null) {
             file = DocumentsContract.createDocument(resolver, directory, "application/zip", name);
@@ -53,6 +56,11 @@ final class VanguardPackStorage {
             }
             Files.copy(source, output);
         }
+    }
+
+    private static String cacheName(VanguardDownloader.Artifact artifact) {
+        // Keep downloaded copies separate from any ZIPs the player placed here.
+        return "Vanguard-cache-" + artifact.hash + "-" + artifact.name;
     }
 
     private Uri find(String name) throws IOException {

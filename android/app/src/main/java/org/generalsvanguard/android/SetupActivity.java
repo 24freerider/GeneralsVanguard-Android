@@ -230,7 +230,7 @@ public final class SetupActivity extends Activity {
                         if (archive != null) {
                             try {
                                 runOnUiThread(() -> status.setText(getString(R.string.pack_saving, a.name)));
-                                archive.save(file);
+                                archive.save(a, file);
                             } catch (IOException | RuntimeException error) {
                                 archiveSaveFailed = true;
                                 Log.w("Vanguard", "Verified Vanguard ZIP could not be saved", error);
