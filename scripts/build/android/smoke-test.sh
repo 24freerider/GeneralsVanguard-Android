@@ -6,12 +6,29 @@ apk=${1:?Pass the APK to install}
 package=org.generalsvanguard.android
 ui_xml=/sdcard/vanguard-smoke.xml
 
+# Looks for text on the screen. A slow emulator can cover the app with a system
+# "isn't responding" dialog: dismiss it, bring the activity back and look again.
+expect_screen() {
+    local text=$1 activity=$2
+    for ((try=0; try<5; try++)); do
+        adb shell uiautomator dump "$ui_xml" >/dev/null
+        if adb shell cat "$ui_xml" | grep -i "$text" >/dev/null; then
+            return 0
+        fi
+        if adb shell cat "$ui_xml" | grep -i "responding" >/dev/null; then
+            adb shell input keyevent KEYCODE_BACK || true
+        fi
+        sleep 3
+        adb shell am start -W -n "$package/$activity" >/dev/null
+    done
+    adb shell cat "$ui_xml"
+    return 1
+}
+
 adb shell getprop ro.product.cpu.abilist
 adb install "$apk"
 adb shell am start -W -n "$package/.SetupActivity"
-adb shell uiautomator dump "$ui_xml"
-if ! adb shell cat "$ui_xml" | grep -i 'import game data' >/dev/null; then
-    adb shell cat "$ui_xml"
+if ! expect_screen 'import game data' .SetupActivity; then
     echo 'The import button was not found on the active screen.'
     exit 1
 fi
@@ -25,9 +42,7 @@ adb shell run-as "$package" touch files/GameData/GeneralsXPatch/smoke.big
 adb shell am force-stop "$package"
 # The settings screen opens and writes nothing until Save.
 adb shell am start -W -n "$package/.SettingsActivity"
-adb shell uiautomator dump "$ui_xml"
-if ! adb shell cat "$ui_xml" | grep -i 'frame-rate limit' >/dev/null; then
-    adb shell cat "$ui_xml"
+if ! expect_screen 'frame-rate limit' .SettingsActivity; then
     echo 'The settings screen did not open.'
     exit 1
 fi
