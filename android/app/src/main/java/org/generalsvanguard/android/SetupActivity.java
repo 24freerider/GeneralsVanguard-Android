@@ -14,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,8 @@ public final class SetupActivity extends Activity {
     private static final int PICK_GAME_DATA = 1;
     private static final int PICK_GAME_FOLDER = 2;
     private static final int PICK_UPDATE = 3;
+    private static final int PICK_VANGUARD_PACKS = 4;
+    private static final String PACK_FOLDER = "vanguard-pack-folder";
 
     private Thread importer;
     private TextView status;
@@ -35,6 +38,7 @@ public final class SetupActivity extends Activity {
     private Button update;
     private Button play;
     private Button download;
+    private Button packFolder;
     private Button playOffline;
     private TextView step1;
     private TextView step2;
@@ -80,6 +84,7 @@ public final class SetupActivity extends Activity {
         step2 = Ui.heading(this, two);
         step2Note = Ui.text(this, two, 13, Ui.MUTED);
         download = Ui.button(this, two, R.string.download_data, false, v -> checkForData(true));
+        packFolder = Ui.button(this, two, R.string.pack_folder, false, v -> choosePackFolder());
         update = Ui.button(this, two, R.string.update_data, false, v -> startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
@@ -100,6 +105,16 @@ public final class SetupActivity extends Activity {
 
     private Path dataDir() {
         return getFilesDir().toPath().resolve("GameData");
+    }
+
+    private String packFolderUri() {
+        return getPreferences(MODE_PRIVATE).getString(PACK_FOLDER, null);
+    }
+
+    private void choosePackFolder() {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK_VANGUARD_PACKS);
     }
 
     /**
@@ -163,10 +178,13 @@ public final class SetupActivity extends Activity {
             bytes += a.size;
             names.append("\n• ").append(a.name);
         }
-        new android.app.AlertDialog.Builder(this)
+        boolean useFolder = packFolderUri() != null;
+        android.app.AlertDialog.Builder dialog = new android.app.AlertDialog.Builder(this)
             .setTitle(R.string.download_title)
-            .setMessage(getString(R.string.download_confirm, bytes / (1024 * 1024)) + names)
-            .setPositiveButton(R.string.download_start, (d, w) -> downloadData(manifest, missing))
+            .setMessage(getString(useFolder ? R.string.pack_confirm : R.string.download_confirm,
+                bytes / (1024 * 1024)) + names)
+            .setPositiveButton(useFolder ? R.string.pack_install : R.string.download_start,
+                (d, w) -> downloadData(manifest, missing))
             .setNegativeButton(hasVanguardData() ? R.string.play : android.R.string.cancel, (d, w) -> {
                 if (hasVanguardData()) {
                     openGame();
@@ -174,31 +192,58 @@ public final class SetupActivity extends Activity {
                     showStatus(null);
                 }
             })
-            .setCancelable(false)
-            .show();
+            .setCancelable(false);
+        if (!useFolder) {
+            dialog.setNeutralButton(R.string.pack_folder, (d, w) -> choosePackFolder());
+        }
+        dialog.show();
     }
 
     private void downloadData(VanguardDownloader.Manifest manifest,
             List<VanguardDownloader.Artifact> missing) {
         Path storage = getFilesDir().toPath();
+        String folder = packFolderUri();
         importer = new Thread(() -> {
             String failure = null;
-            Path dir = getCacheDir().toPath().resolve("vanguard-download");
+            boolean archiveSaveFailed = false;
+            Path dir = null;
             try {
-                GameDataImporter.deleteTree(dir);
-                java.nio.file.Files.createDirectories(dir);
+                dir = Files.createTempDirectory(getCacheDir().toPath(), "vanguard-download-");
+                VanguardPackStorage archive = folder != null
+                    ? new VanguardPackStorage(getContentResolver(), Uri.parse(folder)) : null;
                 // Phase one, as in the launcher: fetch and verify everything before touching the game.
                 List<Path> files = new ArrayList<>();
                 for (VanguardDownloader.Artifact a : missing) {
-                    files.add(VanguardDownloader.download(manifest, a, dir, (name, done, total) ->
-                        runOnUiThread(() -> status.setText(getString(R.string.downloading, name,
-                            done / (1024 * 1024), total / (1024 * 1024))))));
+                    Path file = null;
+                    if (archive != null) {
+                        try {
+                            runOnUiThread(() -> status.setText(getString(R.string.pack_verifying, a.name)));
+                            file = archive.restore(a, dir, (name, done, total) -> {});
+                        } catch (IOException | RuntimeException error) {
+                            Log.w("Vanguard", "Saved Vanguard ZIP could not be verified", error);
+                        }
+                    }
+                    if (file == null) {
+                        file = VanguardDownloader.download(manifest, a, dir, (name, done, total) ->
+                            runOnUiThread(() -> status.setText(getString(R.string.downloading, name,
+                                done / (1024 * 1024), total / (1024 * 1024)))));
+                        if (archive != null) {
+                            try {
+                                runOnUiThread(() -> status.setText(getString(R.string.pack_saving, a.name)));
+                                archive.save(file);
+                            } catch (IOException | RuntimeException error) {
+                                archiveSaveFailed = true;
+                                Log.w("Vanguard", "Verified Vanguard ZIP could not be saved", error);
+                            }
+                        }
+                    }
+                    files.add(file);
                 }
                 // Phase two: unpack into the game data.
                 stopGame();
                 runOnUiThread(() -> status.setText(R.string.importing));
                 for (int i = 0; i < files.size(); ++i) {
-                    try (InputStream source = java.nio.file.Files.newInputStream(files.get(i))) {
+                    try (InputStream source = Files.newInputStream(files.get(i))) {
                         GameDataImporter.updateFromZip(source, storage);
                     }
                     GameDataImporter.recordZip(storage, missing.get(i).name);
@@ -209,16 +254,19 @@ public final class SetupActivity extends Activity {
                 failure = getString(R.string.download_failed, error.getLocalizedMessage());
             } finally {
                 try {
-                    GameDataImporter.deleteTree(dir);
+                    if (dir != null) {
+                        GameDataImporter.deleteTree(dir);
+                    }
                 } catch (IOException ignored) {
                     // The cache folder is the system's to clear.
                 }
             }
-            String message = failure;
+            String message = failure != null ? failure : getString(archiveSaveFailed
+                ? R.string.pack_save_failed : R.string.download_done);
             runOnUiThread(() -> {
                 importer = null;
                 if (!isDestroyed()) {
-                    showStatus(message != null ? message : getString(R.string.download_done));
+                    showStatus(message);
                 }
             });
         }, "vanguard-data-download");
@@ -297,6 +345,7 @@ public final class SetupActivity extends Activity {
         Ui.enable(selectFolder, !busy && !ready);
         Ui.enable(update, !busy && ready);
         Ui.enable(download, !busy && ready);
+        Ui.enable(packFolder, !busy);
         Ui.enable(play, !busy && vanguard);
         playOffline.setVisibility(ready && !vanguard ? android.view.View.VISIBLE : android.view.View.GONE);
         Ui.enable(playOffline, !busy);
@@ -307,6 +356,34 @@ public final class SetupActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent result) {
         super.onActivityResult(requestCode, resultCode, result);
+        if (requestCode == PICK_VANGUARD_PACKS && importer == null) {
+            if (resultCode == RESULT_OK && result != null && result.getData() != null) {
+                Uri folder = result.getData();
+                int grant = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                try {
+                    getContentResolver().takePersistableUriPermission(folder, grant);
+                    String previous = packFolderUri();
+                    getPreferences(MODE_PRIVATE).edit().putString(PACK_FOLDER, folder.toString()).apply();
+                    if (previous != null && !previous.equals(folder.toString())) {
+                        try {
+                            getContentResolver().releasePersistableUriPermission(Uri.parse(previous), grant);
+                        } catch (SecurityException ignored) {
+                            // The old folder permission may already have been revoked.
+                        }
+                    }
+                    if (hasGameData()) {
+                        checkForData(true);
+                        return;
+                    }
+                    showStatus(getString(R.string.pack_folder_selected));
+                } catch (SecurityException error) {
+                    showStatus(getString(R.string.pack_folder_failed));
+                }
+            } else {
+                showStatus(null);
+            }
+            return;
+        }
         if (resultCode != RESULT_OK || result == null || importer != null) {
             return;
         }

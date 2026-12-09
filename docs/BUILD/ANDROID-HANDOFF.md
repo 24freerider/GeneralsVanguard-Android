@@ -68,6 +68,13 @@ The renderer is DXVK (d3d8to9 → D3D9 → Vulkan), the Android fork `molotovgit
   (`Core/Libraries/Source/d3d8gles`). It could be plugged in through `DX8Wrapper::Create8Override`. Large job; check GL
   context thread affinity (dx8wrapper has a render thread).
 
+### Follow-up on `c683b0c1793ac4d0fb642f59ab1e8f8cf062a138`
+
+- `Patches/dxvk-android-textures.patch` uses the physical RGBA8 formats for Vulkan image views and sRGB capability checks while keeping BC layout for D3D locks and pitches. The same upload path handles managed, system-memory and default-pool uploads. It now applies bounds and slice offsets to the BC fallback and preserves compressed blocks when a lockable destination receives a CPU copy. A BC image modified only by the GPU cannot be read back through a compressed lock. That lock returns an error instead of copying RGBA8 into a smaller BC buffer.
+- The D3D8 bridge now keeps source and destination in the documented order and invalidates the destination's mapping when needed. DXT memory copies round up partial block rows and use the DXT format's actual block size.
+- The ARM64 libraries and the APK built locally with Zero Hour SimID `02449845`. Signature, ARM64 ELF and 16 KiB ZIP alignment checks passed. A standalone Java check accepted a valid cached ZIP payload and rejected truncated, oversized and modified versions. The game screenshots and reuse through Android's document picker still need physical device verification. Packed 16-bit support, the radar with gameplay radar enabled, texture detail on buildings and the cameo atlas need a gameplay check.
+- **Choose ZIP storage folder** in setup grants access to a folder such as `Documents/Vanguard`. The app verifies the ZIPs there against the signed manifest before reuse. It saves fresh verified downloads there and reuses the folder after a reinstall once the player grants access again. Installed data stays in app storage and is reused across in-place updates.
+
 ## Build and CI
 
 - `.github/workflows/android-arm64.yml` builds the native engine, DXVK and the APK, then runs

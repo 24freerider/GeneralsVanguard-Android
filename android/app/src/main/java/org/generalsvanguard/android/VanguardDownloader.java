@@ -66,7 +66,7 @@ final class VanguardDownloader {
             List<Artifact> out = new ArrayList<>();
             for (Artifact a : artifacts) {
                 for (String prefix : DATA_PREFIXES) {
-                    if (a.name.startsWith(prefix) && a.name.endsWith(".zip")) {
+                    if (a.name.startsWith(prefix) && a.name.matches("[A-Za-z0-9._-]+\\.zip")) {
                         out.add(a);
                         break;
                     }
@@ -161,48 +161,59 @@ final class VanguardDownloader {
     /** Downloads one artifact into dir and checks its hash (gxlaunch.c hash_matches). */
     static Path download(Manifest manifest, Artifact artifact, Path dir, Progress progress)
             throws IOException {
-        Path file = dir.resolve(artifact.name);
         HttpURLConnection http = open(manifest.url(artifact), 30000);
+        try (InputStream input = http.getInputStream()) {
+            return copyVerified(input, artifact, dir, progress);
+        } finally {
+            http.disconnect();
+        }
+    }
+
+    /** Stages a ZIP from the network or a user-selected folder under the same signed manifest. */
+    static Path copyVerified(InputStream in, Artifact artifact, Path dir, Progress progress)
+            throws IOException {
+        byte[] want;
+        try {
+            want = Base64.getUrlDecoder().decode(artifact.hash);
+        } catch (IllegalArgumentException error) {
+            throw new IOException("The manifest hash of " + artifact.name + " is malformed.", error);
+        }
+        if (want.length == 0 || want.length > 32 || artifact.size <= 0) {
+            throw new IOException("The manifest size or hash of " + artifact.name + " is invalid.");
+        }
         MessageDigest sha;
         try {
             sha = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException error) {
             throw new IOException(error);
         }
+        Path file = dir.resolve(artifact.name);
         long done = 0;
-        try (InputStream in = http.getInputStream(); OutputStream out = Files.newOutputStream(file)) {
+        try (OutputStream out = Files.newOutputStream(file)) {
             byte[] buffer = new byte[1 << 16];
             int n;
             long lastReport = 0;
             while ((n = in.read(buffer)) > 0) {
-                out.write(buffer, 0, n);
-                sha.update(buffer, 0, n);
                 done += n;
-                if (artifact.size > 0 && done > artifact.size) {
+                if (done > artifact.size) {
                     throw new IOException(artifact.name + " is larger than the manifest says.");
                 }
+                out.write(buffer, 0, n);
+                sha.update(buffer, 0, n);
                 if (done - lastReport > (1 << 20)) {
                     progress.update(artifact.name, done, artifact.size);
                     lastReport = done;
                 }
             }
-        } finally {
-            http.disconnect();
-        }
-        if (artifact.size > 0 && done != artifact.size) {
-            throw new IOException(artifact.name + " is incomplete. Check the connection and try again.");
-        }
-        byte[] want;
-        try {
-            want = Base64.getUrlDecoder().decode(artifact.hash);
-        } catch (IllegalArgumentException error) {
-            throw new IOException("The manifest hash of " + artifact.name + " is malformed.");
-        }
-        byte[] got = sha.digest();
-        if (want.length == 0 || want.length > 32
-                || !Arrays.equals(want, Arrays.copyOf(got, want.length))) {
+            if (done != artifact.size) {
+                throw new IOException(artifact.name + " is incomplete. Check the connection and try again.");
+            }
+            if (!Arrays.equals(want, Arrays.copyOf(sha.digest(), want.length))) {
+                throw new IOException(artifact.name + " does not match the signed manifest.");
+            }
+        } catch (IOException | RuntimeException error) {
             Files.deleteIfExists(file);
-            throw new IOException(artifact.name + " does not match the signed manifest.");
+            throw error;
         }
         return file;
     }

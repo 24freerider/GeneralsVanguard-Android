@@ -28,6 +28,14 @@
     <string name="download_title">Vanguard data</string>
     <string name="download_confirm">Download %1$d MB of Vanguard data? Use Wi-Fi for large downloads.</string>
     <string name="download_start">Download</string>
+    <string name="pack_folder">Choose ZIP storage folder</string>
+    <string name="pack_folder_selected">Vanguard ZIP storage selected. Keep this folder to reuse the ZIPs after reinstalling.</string>
+    <string name="pack_folder_failed">Cannot access this folder. Choose a writable folder in Documents.</string>
+    <string name="pack_confirm">Install %1$d MB of Vanguard data? The app checks your ZIP storage folder first and downloads only missing or invalid ZIPs.</string>
+    <string name="pack_install">Install data</string>
+    <string name="pack_verifying">Checking saved ZIP %1$s…</string>
+    <string name="pack_saving">Saving verified ZIP %1$s…</string>
+    <string name="pack_save_failed">Vanguard data is ready, but some ZIPs could not be saved to the selected folder.</string>
     <string name="downloading_start">Starting the download…</string>
     <string name="downloading">Downloading %1$s: %2$d / %3$d MB</string>
     <string name="download_done">Vanguard data is up to date. Tap Play.</string>
