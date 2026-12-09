@@ -21,10 +21,18 @@ git -C "$dxvk_src" checkout --detach "$revision"
 git -C "$dxvk_src" -c submodule.subprojects/libdisplay-info.url=https://github.com/doitsujin/libdisplay-info.git \
     submodule update --init
 
-for patch in dxvk-android-wsi.patch dxvk-android-shaders.patch dxvk-android-bc-upload.patch; do
+for patch in dxvk-android-wsi.patch dxvk-android-shaders.patch; do
     cmake "-DSOURCE=$dxvk_src" "-DPATCH=$root/Patches/$patch" \
         -P "$root/cmake/apply-dependency-patch.cmake"
 done
+# The texture patch extends the BC upload hunk, so check the final patch first
+# when reusing an existing DXVK checkout.
+if ! git -C "$dxvk_src" apply --reverse --check "$root/Patches/dxvk-android-textures.patch" 2>/dev/null; then
+    for patch in dxvk-android-bc-upload.patch dxvk-android-textures.patch; do
+        cmake "-DSOURCE=$dxvk_src" "-DPATCH=$root/Patches/$patch" \
+            -P "$root/cmake/apply-dependency-patch.cmake"
+    done
+fi
 
 # Android's APK packager accepts shared libraries with unversioned .so filenames.
 # Use those filenames as ELF SONAMEs too, so Bionic can resolve sibling libraries.
