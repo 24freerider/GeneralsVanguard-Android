@@ -16,10 +16,12 @@ if ! adb shell cat "$ui_xml" | grep -i 'import game data' >/dev/null; then
     exit 1
 fi
 
-# A marker alone opens the game. It deliberately contains no retail data, so
-# this test ends at the native engine entry point, before assets are loaded.
-adb shell run-as "$package" mkdir -p files/GameData
+# Markers for both setup steps (Zero Hour files, Vanguard data) open the game. They
+# deliberately contain no retail data, so this test ends at the native engine entry
+# point, before assets are loaded.
+adb shell run-as "$package" mkdir -p files/GameData/GeneralsXPatch
 adb shell run-as "$package" touch files/GameData/INIZH.big
+adb shell run-as "$package" touch files/GameData/GeneralsXPatch/smoke.big
 adb shell am force-stop "$package"
 adb logcat -c
 adb shell am start -W -n "$package/.SetupActivity"
