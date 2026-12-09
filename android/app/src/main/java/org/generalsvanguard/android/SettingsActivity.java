@@ -33,6 +33,7 @@ public final class SettingsActivity extends Activity {
     private Switch fxLight;
     private Switch fog;
     private Switch money;
+    private Switch onePan;
     private Switch debugMenu;
     private SeekBar zoom;
     private TextView zoomLabel;
@@ -80,6 +81,8 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout play = Ui.card(this, page);
         Ui.heading(this, play).setText(R.string.section_gameplay);
+        onePan = toggle(play, R.string.one_pan, R.string.one_pan_note,
+            GameSettings.bool(options, "GXTouchOneFingerPan", true));
         money = toggle(play, R.string.money, R.string.money_note,
             GameSettings.bool(options, "ShowMoneyPerMinute", false));
         zoomLabel = Ui.text(this, play, 15, Ui.TEXT);
@@ -110,6 +113,7 @@ public final class SettingsActivity extends Activity {
             fxLight.setChecked(false);
             fog.setChecked(true);
             money.setChecked(false);
+            onePan.setChecked(true);
             zoom.setProgress(10 - 2);
             debugMenu.setChecked(false);
         });
@@ -148,6 +152,7 @@ public final class SettingsActivity extends Activity {
         changes.put("GXGround", ground.isChecked() ? "yes" : "no");
         changes.put("GXFxLight", fxLight.isChecked() ? "yes" : "no");
         changes.put("GXFogInterpolation", fog.isChecked() ? "yes" : "no");
+        changes.put("GXTouchOneFingerPan", onePan.isChecked() ? "yes" : "no");
         changes.put("ShowMoneyPerMinute", money.isChecked() ? "yes" : "no");
         // DebugFloatButton.cpp reads exactly "yes".
         changes.put("DebugMenu", debugMenu.isChecked() ? "yes" : "no");

@@ -21,7 +21,7 @@ git -C "$dxvk_src" checkout --detach "$revision"
 git -C "$dxvk_src" -c submodule.subprojects/libdisplay-info.url=https://github.com/doitsujin/libdisplay-info.git \
     submodule update --init
 
-for patch in dxvk-android-wsi.patch dxvk-android-shaders.patch; do
+for patch in dxvk-android-wsi.patch dxvk-android-shaders.patch dxvk-android-bc-upload.patch; do
     cmake "-DSOURCE=$dxvk_src" "-DPATCH=$root/Patches/$patch" \
         -P "$root/cmake/apply-dependency-patch.cmake"
 done

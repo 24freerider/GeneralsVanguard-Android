@@ -762,6 +762,10 @@ int main(int argc, char* argv[])
 #ifdef __ANDROID__
 		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+		// A stylus (S Pen) is a mouse: tip = left button, barrel button = right button, hovering moves the cursor.
+		// SDL would also send it as a finger, which the gesture translator would turn into a second click.
+		SDL_SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "1");
+		SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
 		// A resizable SDL window otherwise lets Android rotate the game into portrait,
 		// overriding the activity's sensorLandscape.
 		SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");

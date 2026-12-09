@@ -146,6 +146,9 @@ static bool SDLCALL iosLifecycleWatcher(void *userdata, SDL_Event *event)
 #endif // iOS lifecycle
 
 #if defined(__ANDROID__) || (defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE)
+#include "Common/OptionPreferences.h"	// GXTouchOneFingerPan
+#include "GameClient/InGameUI.h"
+#include "GameClient/View.h"			// TheTacticalView: one-finger pan moves the camera directly
 // ---------------------------------------------------------------------------
 // Mobile touch -> mouse gesture translation. SDL touch-mouse synthesis is off (SDL3Main.cpp), so every mouse
 // event is synthesized here through SDL3Mouse::addSDLEvent. 1 finger tap/drag = left click/drag; 1 finger long-press
@@ -162,7 +165,8 @@ struct TouchState {
 		LONGPRESSED, // long-press fired (RMB click sent), swallow until lift
 		PINCH,       // two-finger zoom, camera anchored, no button held
 		PAN,         // three-finger camera pan, RMB held
-		SCROLL       // two-finger list scroll in a shell menu, no button held
+		SCROLL,      // two-finger list scroll in a shell menu, no button held
+		ONEPAN       // one-finger drag on the map moves the camera (GXTouchOneFingerPan), no button held
 	};
 
 	Phase phase = IDLE;
@@ -173,6 +177,7 @@ struct TouchState {
 	float lastX = 0.0f, lastY = 0.0f;   // finger1 latest position
 	float panX = 0.0f, panY = 0.0f;     // pan centroid
 	float pinchDist = 0.0f;             // finger distance at last wheel step
+	float grabX = 0.0f, grabY = 0.0f;   // ONEPAN: finger position the camera last followed
 	float scrollAccum = 0.0f;           // unspent vertical travel while SCROLLing
 	Uint64 downTicks = 0;
 	float f1x = 0.0f, f1y = 0.0f, f2x = 0.0f, f2y = 0.0f; // normalized per finger
@@ -213,6 +218,72 @@ const float TAP_DEAD_ZONE_PX = 8.0f;   // jitter below this keeps a tap a tap
 const float SCROLL_STEP_POINTS = 36.0f;	// vertical finger travel per wheel tick in menus
 const float GESTURE_COMMIT_PX = 24.0f; // travel needed to commit to zoom or pan
 const Uint64 TWO_FINGER_TAP_MS = 250;  // quick two-finger tap = dismiss/back
+
+// Android: one finger dragged across the map moves the camera, the ground following the finger, as in other touch
+// RTS games; a long press then drag draws the selection box, and a two-finger tap is the right click. Options.ini
+// GXTouchOneFingerPan = no restores the iOS scheme (one finger drag = selection box, long press = right click).
+// Read once: the Android settings screen writes it while the game is closed.
+bool oneFingerPanEnabled()
+{
+	static int s_on = -1;
+	if (s_on < 0) {
+#ifdef __ANDROID__
+		const bool fallback = true;
+#else
+		const bool fallback = false;
+#endif
+		OptionPreferences prefs;
+		s_on = prefs.getBool("GXTouchOneFingerPan", fallback ? TRUE : FALSE) ? 1 : 0;
+	}
+	return s_on != 0;
+}
+
+// The game-resolution pixel under a window point.
+ICoord2D touchToGame(SDL_Window *window, float x, float y)
+{
+	int sx = (int)x, sy = (int)y;
+	SDL3Mouse::scaleMouseCoordinates((int)x, (int)y, SDL_GetWindowID(window), sx, sy);
+	ICoord2D p = { sx, sy };
+	return p;
+}
+
+// May a one-finger drag starting at this point move the camera? Only over the map itself, in a game, outside the
+// building placement and scripted cameras; over the control bar, a menu or any other window it stays a mouse drag.
+bool onePanAllowedAt(SDL_Window *window, float x, float y)
+{
+	if (!oneFingerPanEnabled() || TheTacticalView == nullptr || TheInGameUI == nullptr || TheWindowManager == nullptr)
+		return false;
+	if (TheShell != nullptr && TheShell->isShellActive())
+		return false;
+	if (TheInGameUI->getPendingPlaceType() != nullptr || TheTacticalView->isDoingScriptedCamera())
+		return false;
+	// As InGameUI's mouse-over test: only see-through windows (and their see-through parents) leave the map exposed.
+	const ICoord2D p = touchToGame(window, x, y);
+	for (GameWindow *w = TheWindowManager->getWindowUnderCursor(p.x, p.y); w != nullptr; w = w->winGetParent()) {
+		if (!BitIsSet(w->winGetStatus(), WIN_STATUS_SEE_THRU))
+			return false;
+	}
+	return true;
+}
+
+// Moves the camera so the ground point under the last finger position goes to the new one. Both points are read
+// through the same camera, so several motions in one frame (before the view recalculates) still add up exactly.
+void onePanTo(SDL_Window *window, float x, float y)
+{
+	const ICoord2D from = touchToGame(window, s_touch.grabX, s_touch.grabY);
+	const ICoord2D to = touchToGame(window, x, y);
+	Coord3D a, b;
+	if ((from.x != to.x || from.y != to.y) &&
+	    TheTacticalView->screenToTerrain(&from, &a) && TheTacticalView->screenToTerrain(&to, &b)) {
+		Coord3D pos = TheTacticalView->getPosition();
+		pos.x += a.x - b.x;
+		pos.y += a.y - b.y;
+		pos.z = 0.0f;	// on the ground: lookAt then keeps x/y as given
+		TheTacticalView->lookAt(&pos);
+	}
+	s_touch.grabX = x;
+	s_touch.grabY = y;
+}
 
 void sendSyntheticMouse(SDL3Mouse *mouse, SDL_Window *window, Uint32 type,
                         float x, float y, Uint8 button = 0, float wheelY = 0.0f)
@@ -413,7 +484,7 @@ void handleTouchEvent(SDL3Mouse *mouse, SDL_Window *window, const SDL_Event &eve
 			// the widget is never hilited, so only the default/first item responds.
 			sendSyntheticMouse(mouse, window, SDL_EVENT_MOUSE_MOTION, px, py);
 		}
-		else if (s_touch.phase == TouchState::PENDING) {
+		else if (s_touch.phase == TouchState::PENDING || s_touch.phase == TouchState::ONEPAN) {
 			// Second finger before the first committed to anything: zoom (or list
 			// scroll in a menu), no left-click ever happened.
 			s_touch.finger2 = event.tfinger.fingerID;
@@ -474,7 +545,14 @@ void handleTouchEvent(SDL3Mouse *mouse, SDL_Window *window, const SDL_Event &eve
 
 		if (s_touch.phase == TouchState::PENDING && event.tfinger.fingerID == s_touch.finger1) {
 			const float moved = SDL_fabsf(px - s_touch.downX) + SDL_fabsf(py - s_touch.downY);
-			if (moved >= TAP_DEAD_ZONE_PX) {
+			if (moved >= TAP_DEAD_ZONE_PX && onePanAllowedAt(window, s_touch.downX, s_touch.downY)) {
+				// One finger on the map: move the camera with it, from where it landed.
+				s_touch.grabX = s_touch.downX;
+				s_touch.grabY = s_touch.downY;
+				s_touch.phase = TouchState::ONEPAN;
+				onePanTo(window, px, py);
+			}
+			else if (moved >= TAP_DEAD_ZONE_PX) {
 				// Commit to a drag: anchor the LMB at the original touch point so drag-boxes start where the finger first landed.
 				// Building placement deliberately keeps the mouse semantics (press to place, then drag to face): a touch-specific
 				// click-on-release variant broke hold-and-rotate. Do not change this without a concrete report of it failing.
@@ -487,6 +565,10 @@ void handleTouchEvent(SDL3Mouse *mouse, SDL_Window *window, const SDL_Event &eve
 		}
 		else if (s_touch.phase == TouchState::DRAGGING && event.tfinger.fingerID == s_touch.finger1) {
 			sendSyntheticMouse(mouse, window, SDL_EVENT_MOUSE_MOTION, px, py);
+		}
+		else if (s_touch.phase == TouchState::ONEPAN && event.tfinger.fingerID == s_touch.finger1) {
+			if (TheTacticalView != nullptr)
+				onePanTo(window, px, py);
 		}
 		else if (s_touch.phase == TouchState::SCROLL) {
 			// Content follows the fingers, as everywhere else on the platform:
@@ -792,6 +874,17 @@ void updateTouchLongPress(SDL3Mouse *mouse, SDL_Window *window)
 	}
 
 	if (s_touch.phase == TouchState::PENDING &&
+	    (SDL_GetTicks() - s_touch.downTicks) >= LONG_PRESS_MS &&
+	    onePanAllowedAt(window, s_touch.downX, s_touch.downY)) {
+		// One-finger pan owns the plain drag on the map, so a long press starts the selection box instead: the left
+		// button goes down where the finger landed and the drag that follows draws the box. Lifting without moving
+		// is a left click there. The right click is the two-finger tap.
+		sendSyntheticMouse(mouse, window, SDL_EVENT_MOUSE_MOTION, s_touch.downX, s_touch.downY);
+		sendSyntheticMouse(mouse, window, SDL_EVENT_MOUSE_BUTTON_DOWN,
+		                   s_touch.downX, s_touch.downY, SDL_BUTTON_LEFT);
+		s_touch.phase = TouchState::DRAGGING;
+	}
+	else if (s_touch.phase == TouchState::PENDING &&
 	    (SDL_GetTicks() - s_touch.downTicks) >= LONG_PRESS_MS) {
 		// No LMB was sent yet (deferred), so this is a pure right-click.
 		sendSyntheticMouse(mouse, window, SDL_EVENT_MOUSE_MOTION, s_touch.downX, s_touch.downY);

@@ -37,7 +37,7 @@
     <string name="settings_note">Applied the next time the game starts. Saving closes a running game.</string>
     <string name="section_performance">Performance</string>
     <string name="section_graphics">Graphics</string>
-    <string name="section_gameplay">Gameplay</string>
+    <string name="section_gameplay">Controls and gameplay</string>
     <string name="fps_limit">Frame-rate limit</string>
     <string-array name="fps_choices">
         <item>Game default</item>
@@ -75,4 +75,6 @@
     <string name="section_advanced">Advanced</string>
     <string name="debug_menu">Debug menu</string>
     <string name="debug_menu_note">A floating button in the game that opens the Vanguard debug overlay: stats, player panel, camera tuning. Cheats only where the game allows them (not in online matches).</string>
+    <string name="one_pan">One finger scrolls the map</string>
+    <string name="one_pan_note">Drag one finger to move the camera. Tap = select or command, hold then drag = selection box, pinch with two fingers = zoom, quick two-finger tap = right click. Off: drag draws the selection box, hold = right click, three fingers scroll. S Pen works as a mouse: tip = left click, side button = right click.</string>
 </resources>
