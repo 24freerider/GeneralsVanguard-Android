@@ -40,16 +40,14 @@ static void draw(IDirect3DTexture8 *value, float left, float top, float right, f
     assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex))));
 }
 
-static void drawDiffuseAlpha(IDirect3DTexture8 *atlas)
+static void drawColored(IDirect3DTexture8 *atlas, float left, float top, uint32_t color, float u, float v)
 {
     struct Vertex { float x, y, z, rhw; uint32_t color; float u, v; };
-    // Sample an opaque atlas cell using explicit zero vertex alpha.
-    const Vertex quad[] = {{52, 36, 0.5f, 1, 0x00ffffff, 0.25f, 0.75f},
-                           {72, 36, 0.5f, 1, 0x00ffffff, 0.25f, 0.75f},
-                           {52, 58, 0.5f, 1, 0x00ffffff, 0.25f, 0.75f},
-                           {72, 58, 0.5f, 1, 0x00ffffff, 0.25f, 0.75f}};
+    const Vertex quad[] = {{left, top, 0.5f, 1, color, u, v},
+                           {left + 20, top, 0.5f, 1, color, u, v},
+                           {left, top + 20, 0.5f, 1, color, u, v},
+                           {left + 20, top + 20, 0.5f, 1, color, u, v}};
     device->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1);
-    device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
     device->SetTexture(0, atlas);
     assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex))));
 }
@@ -151,7 +149,9 @@ int main()
     draw(atlas, 8, 32, 32, 56, 0.5f, 0.75f, 0.25f);
     device->SetTextureStageState(0, D3DTSS_MIPFILTER, D3DTEXF_POINT);
     draw(mips, 48, 8, 50, 10, 0.5f, 0.0f, 0.0f, 1.0f);
-    drawDiffuseAlpha(atlas);
+    // Sample an opaque atlas cell using explicit zero vertex alpha.
+    device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+    drawColored(atlas, 52, 36, 0x00ffffff, 0.25f, 0.75f);
     device->EndScene();
     pixel("Lower scene survives smaller render target pass", 76, 52, {0, 0, 255});
     pixel("Near textured geometry occludes far geometry", 64, 24, {0, 0, 255});
@@ -193,6 +193,31 @@ int main()
     assert(firstPixel == 0xff0000ff && lastRow == 0xff00ff00);
     assert(SUCCEEDED(copy->UnlockRect()));
     copy->Release();
+
+    // Disabled cameos shade the same atlas with the ordinary 2D alpha draw.
+    // Use deliberately colored RGB under zero alpha to catch exposed texels.
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff0000ff, 1, 0);
+    device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+    device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+    device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+    device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+    device->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+    device->BeginScene();
+    drawColored(atlas, 4, 4, 0xff606060, 0.75f, 0.25f);
+    drawColored(atlas, 28, 4, 0xff606060, 0.25f, 0.25f);
+    drawColored(atlas, 4, 28, 0xff606060, 0.25f, 0.75f);
+    drawColored(atlas, 28, 28, 0xffffffff, 0.25f, 0.75f);
+    drawColored(atlas, 52, 28, 0xffffffff, 0.25f, 0.75f);
+    device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG2);
+    device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
+    drawColored(nullptr, 52, 28, 0x80000000, 0.0f, 0.0f);
+    device->EndScene();
+    pixel("Disabled cameo masks zero-alpha atlas texels", 14, 14, {0, 0, 255});
+    pixel("Disabled cameo retains partial atlas alpha", 38, 14, {48, 0, 127});
+    pixel("Restricted cameo is dimmed", 14, 38, {0, 96, 0});
+    pixel("Available cameo retains the atlas color", 38, 38, {0, 255, 0});
+    pixel("Cooldown overlay darkens the available art", 62, 38, {0, 127, 0});
     device->SetTexture(0, nullptr);
     smallDepth->Release();
     smallSurface->Release();

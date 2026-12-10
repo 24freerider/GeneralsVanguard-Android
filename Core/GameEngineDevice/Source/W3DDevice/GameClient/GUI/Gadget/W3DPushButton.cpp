@@ -512,7 +512,13 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 					//we want to show the button in color with just the clock overlay.
 					if( !BitIsSet( window->winGetStatus(), WIN_STATUS_ALWAYS_COLOR ) )
 					{
+#ifdef __ANDROID__
+						// Keep the atlas alpha when dimming. The legacy greyscale
+						// draw uses an opaque shader and exposes hidden RGB texels.
+						colorMultiplier = 0xff606060;
+#else
 						drawMode=Display::DRAW_IMAGE_GRAYSCALE;
+#endif
 					}
 					else
 					{
