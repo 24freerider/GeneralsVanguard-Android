@@ -56,6 +56,7 @@ final class VanguardInstalledPacks {
     }
 
     static void begin(Path data, long ordinal) throws IOException {
+        Files.createDirectories(data);
         write(data, PENDING, file -> Files.write(file, java.util.Collections.singletonList(Long.toString(ordinal))));
     }
 

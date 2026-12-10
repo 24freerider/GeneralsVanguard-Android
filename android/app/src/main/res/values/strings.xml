@@ -1,12 +1,12 @@
 <resources>
     <string name="app_name">Generals Vanguard</string>
-    <string name="step1">Step 1: your Zero Hour game files</string>
-    <string name="step1_done">Step 1: Zero Hour game files ✓</string>
+    <string name="step1">Zero Hour game files</string>
+    <string name="step1_done">Zero Hour game files imported</string>
     <string name="tagline">Command &amp; Conquer Generals Zero Hour, with Vanguard online play</string>
     <string name="step1_note">Choose the folder of an installed Zero Hour (the one with INIZH.big), or a ZIP of it.</string>
-    <string name="step2">Step 2: Vanguard data</string>
-    <string name="step2_done">Step 2: Vanguard data ✓</string>
-    <string name="step2_note">Choose a folder for the Vanguard ZIPs, download the packs, then load them. You can also import ZIPs you already have.</string>
+    <string name="step2">Vanguard data</string>
+    <string name="step2_done">Vanguard data installed</string>
+    <string name="step2_note">Load a folder with downloaded Vanguard data or import ZIP files directly.</string>
     <string name="step2_installed">Installed: %1$s</string>
     <string name="check_failed">Ready. Could not check for Vanguard updates (no connection?).</string>
     <string name="play">Play</string>
@@ -14,11 +14,11 @@
     <string name="play_offline">Play without Vanguard data (offline only)</string>
     <string name="import_data">Import game data (ZIP)</string>
     <string name="import_folder">Import Zero Hour folder</string>
-    <string name="update_data">Add Vanguard data ZIP</string>
+    <string name="update_data">Import Vanguard ZIP files</string>
     <string name="manage_data_short">Vanguard data</string>
     <string name="manage_data_long">Add or update Vanguard data</string>
-    <string name="select_data">Choose the Zero Hour folder that contains INIZH.big and the other BIG archives. The app then downloads the Vanguard data by itself.</string>
-    <string name="manage_data">Zero Hour is in. Now get the Vanguard data (step 2).</string>
+    <string name="select_data">Import the Zero Hour folder or ZIP containing INIZH.big to play.</string>
+    <string name="manage_data">Zero Hour is ready. Load the Vanguard data to use Vanguard features.</string>
     <string name="ready">Ready to play. Vanguard data is up to date.</string>
     <string name="importing">Importing… this can take a few minutes.</string>
     <string name="import_failed">Import failed. %1$s</string>
@@ -33,6 +33,8 @@
     <string name="download_installed">Vanguard data is ready. Tap Play.</string>
     <string name="pack_folder_selected">Download folder selected.</string>
     <string name="pack_folder_failed">Cannot access this folder. Choose a writable folder in Documents.</string>
+    <string name="packs_need_base">Vanguard data is loaded. Import Zero Hour to play.</string>
+    <string name="pack_choose_zip">Select your Vanguard ZIP files from this folder.</string>
     <string name="pack_install">Load Vanguard data from folder</string>
     <string name="pack_verifying">Checking saved ZIP %1$s…</string>
     <string name="downloading_start">Starting the download…</string>

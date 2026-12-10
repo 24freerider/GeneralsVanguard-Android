@@ -126,7 +126,7 @@ final class VanguardPackStorage {
             }
         }
         if (choice == null) {
-            throw new IOException("This folder has no Vanguard download manifest.");
+            return null;
         }
         try (InputStream input = open(choice)) {
             VanguardDownloader.Manifest manifest = VanguardDownloader.readManifest(input);

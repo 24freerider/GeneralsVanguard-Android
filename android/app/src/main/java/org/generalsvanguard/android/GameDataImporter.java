@@ -98,7 +98,7 @@ final class GameDataImporter {
     }
 
     /**
-     * Adds files to an existing import: a Vanguard data ZIP (gxreq_*.zip, gxopt_*.zip,
+     * Adds files to GameData, before or after the base game: a Vanguard data ZIP (gxreq_*.zip, gxopt_*.zip,
      * gxmdl_*.zip) or a folder of loose overrides. Files with the same path are replaced,
      * matching directory names case-insensitively as the game does.
      */
@@ -114,9 +114,6 @@ final class GameDataImporter {
     private static synchronized void updateFromZip(InputStream source, Path privateStorage,
             VanguardDownloader.VerifiedInput verified) throws IOException {
         Path data = privateStorage.resolve("GameData");
-        if (!hasGameData(data)) {
-            throw new IOException("Import the Zero Hour game data first.");
-        }
         Path staging = Files.createTempDirectory(privateStorage, ".update-");
         try {
             unzip(source, staging);
@@ -127,7 +124,11 @@ final class GameDataImporter {
             if (isEmpty(root)) {
                 throw new IOException("The ZIP is empty.");
             }
-            mergeInto(root, data);
+            if (!hasGameData(data) && gameDataRoot(staging) != null) {
+                throw new IOException("Use Import Zero Hour ZIP for an archive containing INIZH.big.");
+            }
+            Files.createDirectories(data);
+            mergeInto(root, data, true, null);
         } finally {
             deleteTree(staging);
         }
@@ -150,7 +151,15 @@ final class GameDataImporter {
             if (root == null) {
                 throw new IOException(missingMarker);
             }
-            Files.move(root, data, StandardCopyOption.ATOMIC_MOVE);
+            if (Files.notExists(data)) {
+                Files.move(root, data, StandardCopyOption.ATOMIC_MOVE);
+            } else {
+                // Loaded Vanguard files are overrides. Keep them when adding the base game,
+                // and publish the base-game marker only after the remaining files arrive.
+                Path marker = findMarker(root);
+                mergeInto(root, data, false, marker);
+                Files.move(marker, data.resolve(marker.getFileName()), StandardCopyOption.ATOMIC_MOVE);
+            }
         } finally {
             deleteTree(staging);
         }
@@ -231,22 +240,27 @@ final class GameDataImporter {
         }
     }
 
-    private static void mergeInto(Path source, Path target) throws IOException {
+    private static void mergeInto(Path source, Path target, boolean replace, Path deferred) throws IOException {
         List<Path> children = new ArrayList<>();
         try (DirectoryStream<Path> entries = Files.newDirectoryStream(source)) {
             for (Path entry : entries) {
-                children.add(entry);
+                if (!entry.equals(deferred)) {
+                    children.add(entry);
+                }
             }
         }
         for (Path child : children) {
             Path destination = existingChild(target, child.getFileName().toString());
             if (Files.isDirectory(child)) {
                 if (Files.exists(destination) && !Files.isDirectory(destination)) {
+                    if (!replace) {
+                        continue;
+                    }
                     Files.delete(destination);
                 }
                 Files.createDirectories(destination);
-                mergeInto(child, destination);
-            } else {
+                mergeInto(child, destination, replace, deferred);
+            } else if (replace || Files.notExists(destination)) {
                 if (Files.isDirectory(destination)) {
                     throw new IOException(destination.getFileName() + " is a folder in the game data.");
                 }
