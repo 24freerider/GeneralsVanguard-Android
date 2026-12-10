@@ -3839,7 +3839,7 @@ static Bool gxFxLightOn()
 	if (s_on < 0)
 	{
 		s_on = OptionPreferences().getBool("GXFxLight", FALSE) ? 1 : 0;
-		if (const char *e = getenv("GX_FX_LIGHT"))
+		if (const char *e = getenv("GX_FX_LIGHT"); e && *e)
 			s_on = (atoi(e) != 0) ? 1 : 0;
 		fprintf(stderr, "[GXFXLIGHT] %s\n", s_on ? "on (reach x1.3, small pulses revived)" : "off (retail pulses)");
 	}

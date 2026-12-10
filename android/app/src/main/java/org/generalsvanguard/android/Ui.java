@@ -9,10 +9,14 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 
 /** The look shared by the launcher screens: dark, with the Vanguard gold as the accent. */
@@ -142,6 +146,45 @@ final class Ui {
         return b;
     }
 
+    static Spinner spinner(Activity a, LinearLayout parent, int label, int choices) {
+        TextView title = text(a, parent, 15, TEXT);
+        title.setText(label);
+        Spinner s = new Spinner(a, Spinner.MODE_DROPDOWN);
+        ArrayAdapter<CharSequence> adapter = new ArrayAdapter<CharSequence>(a,
+                android.R.layout.simple_spinner_item, a.getResources().getTextArray(choices)) {
+            @Override
+            public View getView(int position, View convert, ViewGroup group) {
+                View v = super.getView(position, convert, group);
+                ((TextView) v).setTextColor(ACCENT);
+                ((TextView) v).setTextSize(16);
+                return v;
+            }
+        };
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        s.setAdapter(adapter);
+        s.setMinimumHeight(dp(a, 44));
+        s.setId(label);
+        title.setLabelFor(label);
+        parent.addView(s);
+        return s;
+    }
+
+    static Switch toggle(Activity a, LinearLayout parent, int label, int note, boolean on) {
+        Switch s = new Switch(a);
+        s.setText(label);
+        s.setId(label);
+        s.setTextSize(15);
+        s.setTextColor(TEXT);
+        s.setChecked(on);
+        s.setPadding(0, dp(a, 10), 0, 0);
+        s.setThumbTintList(new android.content.res.ColorStateList(
+            new int[][] {{android.R.attr.state_checked}, {}}, new int[] {ACCENT, 0xFFB0BEC5}));
+        s.setTrackTintList(new android.content.res.ColorStateList(
+            new int[][] {{android.R.attr.state_checked}, {}}, new int[] {0x88E0A526, 0x55B0BEC5}));
+        parent.addView(s);
+        text(a, parent, 13, MUTED).setText(note);
+        return s;
+    }
     /** Faded while disabled, as the platform button would be. */
     static void enable(View v, boolean enabled) {
         v.setEnabled(enabled);

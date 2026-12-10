@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="graphics_diagnostics">Diagnostika grafiky</string>
+    <string name="graphics_diagnostics_note">Zmeň jednu voľbu a po ďalšom spustení hry porovnaj rovnakú scénu.</string>
+    <string name="diagnostic_window">Diagnostické okno v hre</string>
+    <string name="diagnostic_window_note">Zobrazí informácie o grafike v hre. Po návrate do launchera bude možné skopírovať herný log.</string>
+    <string name="diagnostics_short">Diagnostika</string>
+    <string name="copy_game_log">Skopírovať posledný herný log</string>
+    <string name="game_log_unavailable">Herný log nie je dostupný.</string>
+    <string name="diagnostics_copied">Diagnostika bola skopírovaná.</string>
+    <string name="renderer">Vykresľovanie</string>
+    <string name="diagnostics_water_style">Voda v štýle RA3</string>
+    <string name="diagnostics_water_motion">Pohyb vody a pena</string>
+    <string name="diagnostics_water_note">Vulkan podporuje vodné shadery na odlesky a penu.</string>
+    <string name="diagnostics_shadows">Tiene objektov</string>
+    <string name="diagnostics_fog_filter">Mäkké okraje hmly vojny</string>
+    <string name="diagnostics_text_filter">Vyhladené okraje písma</string>
+    <string name="fx_light">Svetlo z efektov</string>
+    <string name="save">Uložiť</string>
+    <string name="diagnostics_locked_icons">Stmavenie ikon zamknutých príkazov</string>
+    <string name="diagnostics_software_textures">Softvérové dekódovanie BC textúr (OpenGL ES)</string>
+    <string name="diagnostics_reset_overrides">Obnoviť predvolené voľby grafiky</string>
+    <string-array name="graphics_override_choices">
+        <item>Podľa hry</item>
+        <item>Zapnuté</item>
+        <item>Vypnuté</item>
+    </string-array>
+</resources>

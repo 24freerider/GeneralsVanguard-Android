@@ -574,6 +574,9 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 			}
 		}
 #ifdef __ANDROID__
+		static const char *dimCameos = getenv("GX_ANDROID_DIM_CAMEOS");
+		if (dimCameos && dimCameos[0] == '0')
+			colorMultiplier = 0xffffffff;
 		if( BitIsSet( window->winGetStatus(), WIN_STATUS_USE_OVERLAY_STATES ) )
 			traceCameo(window, image, static_cast<const PushButtonData *>(window->winGetUserData()),
 				static_cast<unsigned>(colorMultiplier));

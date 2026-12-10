@@ -20,6 +20,8 @@ import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
 
 public final class GameActivity extends SDLActivity {
+    static final String EXTRA_VULKAN = "vulkan_renderer";
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -113,9 +115,16 @@ public final class GameActivity extends SDLActivity {
     /** The launcher's command-line settings (frame-rate cap), chosen in SettingsActivity. */
     @Override
     protected String[] getArguments() {
-        nativeSetenv("VANGUARD_ANDROID_RENDERER", GameSettings.useVulkan(this) ? "vulkan" : "gles");
+        nativeSetenv("VANGUARD_ANDROID_RENDERER",
+            getIntent().getBooleanExtra(EXTRA_VULKAN, false) ? "vulkan" : "gles");
         nativeSetenv("VANGUARD_ANDROID_DIAGNOSTICS",
             getIntent().getBooleanExtra(Diagnostics.EXTRA_WINDOW, false) ? "1" : "0");
+        int[] overrides = getIntent().getIntArrayExtra(Diagnostics.EXTRA_GRAPHICS);
+        for (Diagnostics.GraphicsOption option : Diagnostics.GraphicsOption.values()) {
+            int i = option.ordinal();
+            int value = overrides != null && i < overrides.length ? overrides[i] : -1;
+            nativeSetenv(option.key, value < 0 ? "" : Integer.toString(value));
+        }
         return GameSettings.arguments(this);
     }
 

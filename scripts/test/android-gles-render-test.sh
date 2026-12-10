@@ -28,6 +28,7 @@ export SDL_VIDEODRIVER=offscreen EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=
 export MESA_SHADER_CACHE_DISABLE=true
 ulimit -c 0
 ./render-test
-MESA_EXTENSION_MAX_YEAR=1999 ./render-test > software-bc.log 2>&1 || { cat software-bc.log; exit 1; }
+GX_ANDROID_SOFTWARE_BC=1 ./render-test > software-bc.log 2>&1 || { cat software-bc.log; exit 1; }
 cat software-bc.log
+grep -Fq 'BC texture decoding=software' software-bc.log
 grep -Fq 'decoding BC1-3 texture in software' software-bc.log

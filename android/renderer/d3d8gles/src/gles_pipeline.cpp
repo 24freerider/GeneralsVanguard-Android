@@ -465,7 +465,14 @@ bool WebGLPipeline::initContext(int w, int h, SDL_Window *window)
 
 	const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
 	// DXT1-only drivers still need software decoding for DXT3 and DXT5.
-	m_hasS3TC = extensions && strstr(extensions, "GL_EXT_texture_compression_s3tc");
+	const bool supportsS3TC = extensions && strstr(extensions, "GL_EXT_texture_compression_s3tc");
+	const char *softwareBC = getenv("GX_ANDROID_SOFTWARE_BC");
+	const bool forceSoftware = softwareBC && softwareBC[0] == '1';
+	m_hasS3TC = supportsS3TC && !forceSoftware;
+	const char *diagnostics = getenv("VANGUARD_ANDROID_DIAGNOSTICS");
+	if (forceSoftware || (diagnostics && diagnostics[0] == '1'))
+		fprintf(stderr, "[GXGLES] BC texture decoding=%s driver_s3tc=%d forced_software=%d\n",
+			m_hasS3TC ? "driver" : "software", supportsS3TC, forceSoftware);
 
 	m_fbWidth = w;
 	m_fbHeight = h;

@@ -219,6 +219,22 @@ int main()
     pixel("Available cameo retains the atlas color", 38, 38, {0, 255, 0});
     pixel("Cooldown overlay darkens the available art", 62, 38, {0, 127, 0});
 
+    // Text and fog use single-level textures. At the boundary, linear sampling
+    // must blend coverage, while the point-sampled comparison stays clear.
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff0000ff, 1, 0);
+    device->BeginScene();
+    device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+    device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+    drawColored(atlas, 4, 4, 0xffffffff, 0.51f, 0.25f);
+    device->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    device->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    drawColored(atlas, 28, 4, 0xffffffff, 0.51f, 0.25f);
+    device->EndScene();
+    pixel("Point-sampled atlas coverage at an edge", 14, 14, {0, 0, 255});
+    pixel("Linear atlas coverage at the same edge", 38, 14, {61, 0, 194});
+    device->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
+    device->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
+
     // Update a single 4x4 atlas cell without altering the neighbouring icons.
     IDirect3DSurface8 *sourceCell = nullptr;
     IDirect3DSurface8 *destinationAtlas = nullptr;

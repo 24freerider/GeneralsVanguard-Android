@@ -3,6 +3,7 @@ package org.generalsvanguard.android;
 import android.content.Context;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.SharedPreferences;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
@@ -10,6 +11,7 @@ import android.opengl.EGLDisplay;
 import android.opengl.EGLSurface;
 import android.opengl.GLES20;
 import android.os.Build;
+import android.widget.Toast;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -26,6 +28,28 @@ final class Diagnostics {
     private static final String PREFS = "diagnostics";
     private static final String SESSION_START = "session_start";
 
+    static final String EXTRA_GRAPHICS = "diagnostics_graphics";
+    private static final String SESSION_GRAPHICS = "session_graphics";
+
+    enum GraphicsOption {
+        WATER_STYLE(R.string.diagnostics_water_style, "GX_WATER_RA3"),
+        WATER_MOTION(R.string.diagnostics_water_motion, "GX_WATER_LIVE"),
+        SHADOWS(R.string.diagnostics_shadows, "GX_ANDROID_DRAW_SHADOWS"),
+        FOG_FILTER(R.string.diagnostics_fog_filter, "GX_ANDROID_FOG_FILTER"),
+        TEXT_FILTER(R.string.diagnostics_text_filter, "GX_ANDROID_TEXT_SMOOTH"),
+        FX_LIGHT(R.string.fx_light, "GX_FX_LIGHT"),
+        CAMEO_DIMMING(R.string.diagnostics_locked_icons, "GX_ANDROID_DIM_CAMEOS"),
+        SOFTWARE_TEXTURES(R.string.diagnostics_software_textures, "GX_ANDROID_SOFTWARE_BC");
+
+        final int label;
+        final String key;
+
+        GraphicsOption(int label, String key) {
+            this.label = label;
+            this.key = key;
+        }
+    }
+
     private Diagnostics() {
     }
 
@@ -33,13 +57,49 @@ final class Diagnostics {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(EXTRA_WINDOW, false);
     }
 
-    static void setWindowEnabled(Context context, boolean enabled) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(EXTRA_WINDOW, enabled).apply();
+    static void startSession(Context context, boolean enabled, boolean vulkan, int[] values) {
+        SharedPreferences.Editor edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        edit.putLong(SESSION_START, enabled ? System.currentTimeMillis() : 0L);
+        if (enabled) {
+            edit.putString(SESSION_GRAPHICS, graphicsSummary(vulkan, values));
+        } else {
+            edit.remove(SESSION_GRAPHICS);
+        }
+        edit.apply();
     }
 
-    static void startSession(Context context, boolean enabled) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(SESSION_START, enabled ? System.currentTimeMillis() : 0L).apply();
+    static int[] graphicsOverrides(Context context) {
+        SharedPreferences preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        GraphicsOption[] options = GraphicsOption.values();
+        int[] values = new int[options.length];
+        for (GraphicsOption option : options) {
+            values[option.ordinal()] = preferences.getInt(option.key, -1);
+        }
+        return values;
+    }
+
+    static void saveGraphics(Context context, int[] values, boolean window) {
+        SharedPreferences.Editor edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        for (GraphicsOption option : GraphicsOption.values()) {
+            int value = values[option.ordinal()];
+            if (value < 0) {
+                edit.remove(option.key);
+            } else {
+                edit.putInt(option.key, value);
+            }
+        }
+        edit.putBoolean(EXTRA_WINDOW, window).apply();
+    }
+
+    private static String graphicsSummary(boolean vulkan, int[] values) {
+        StringBuilder text = new StringBuilder("Renderer: ");
+        text.append(vulkan ? "Vulkan / DXVK" : "OpenGL ES").append('\n');
+        for (GraphicsOption option : GraphicsOption.values()) {
+            int value = values[option.ordinal()];
+            text.append(option.key).append(" = ").append(value < 0 ? "default" : Integer.toString(value))
+                .append('\n');
+        }
+        return text.toString();
     }
 
     private static Path gameLog(Context context) {
@@ -61,6 +121,21 @@ final class Diagnostics {
 
     static String gameLogTail(Context context, int limit) throws IOException {
         return readTail(gameLog(context), limit);
+    }
+
+    static void copyLastGameLog(Context context) {
+        try {
+            if (hasSessionLog(context)) {
+                String graphics = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(SESSION_GRAPHICS, "");
+                copy(context, R.string.copy_game_log, graphics + "\n" + gameLogTail(context, 96 * 1024));
+                Toast.makeText(context, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show();
+                return;
+            }
+        } catch (IOException ignored) {
+            // The game can rotate the file between the check and the read.
+        }
+        Toast.makeText(context, R.string.game_log_unavailable, Toast.LENGTH_SHORT).show();
     }
 
     static void copy(Context context, int label, String text) {
@@ -85,7 +160,7 @@ final class Diagnostics {
             out.append(", SoC ").append(Build.SOC_MANUFACTURER).append(' ').append(Build.SOC_MODEL);
         }
         out.append('\n').append("GPU: ").append(gpu()).append('\n');
-        out.append("Renderer: ").append(GameSettings.useVulkan(context) ? "Vulkan / DXVK" : "OpenGL ES").append('\n');
+        out.append(graphicsSummary(GameSettings.useVulkan(context), graphicsOverrides(context)));
         out.append("Frame-rate setting: ").append(GameSettings.fpsLimit(context)).append('\n');
 
         out.append("\n--- Options.ini ---\n");

@@ -5,10 +5,6 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.Spinner;
@@ -56,39 +52,39 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout perf = Ui.card(this, page);
         Ui.heading(this, perf).setText(R.string.section_performance);
-        fps = spinner(perf, R.string.fps_limit, R.array.fps_choices);
+        fps = Ui.spinner(this, perf, R.string.fps_limit, R.array.fps_choices);
         int held = GameSettings.fpsLimit(this);
         for (int i = 0; i < FPS_VALUES.length; ++i) {
             if (FPS_VALUES[i] == held) {
                 fps.setSelection(i);
             }
         }
-        detail = spinner(perf, R.string.detail, R.array.detail_choices);
+        detail = Ui.spinner(this, perf, R.string.detail, R.array.detail_choices);
         String lod = options.get("StaticGameLOD");
         for (int i = 1; i < DETAIL_VALUES.length; ++i) {
             if (DETAIL_VALUES[i].equalsIgnoreCase(lod)) {
                 detail.setSelection(i);
             }
         }
-        governor = toggle(perf, R.string.look_governor, R.string.look_governor_note,
+        governor = Ui.toggle(this, perf, R.string.look_governor, R.string.look_governor_note,
             GameSettings.bool(options, "GXLookGovernor", true));
 
         LinearLayout gfx = Ui.card(this, page);
         Ui.heading(this, gfx).setText(R.string.section_graphics);
-        renderer = spinner(gfx, R.string.renderer, R.array.renderer_choices);
+        renderer = Ui.spinner(this, gfx, R.string.renderer, R.array.renderer_choices);
         renderer.setSelection(GameSettings.useVulkan(this) ? 1 : 0);
-        ground = toggle(gfx, R.string.ground, R.string.ground_note,
+        ground = Ui.toggle(this, gfx, R.string.ground, R.string.ground_note,
             GameSettings.bool(options, "GXGround", true));
-        fxLight = toggle(gfx, R.string.fx_light, R.string.fx_light_note,
+        fxLight = Ui.toggle(this, gfx, R.string.fx_light, R.string.fx_light_note,
             GameSettings.bool(options, "GXFxLight", false));
-        fog = toggle(gfx, R.string.fog, R.string.fog_note,
+        fog = Ui.toggle(this, gfx, R.string.fog, R.string.fog_note,
             GameSettings.bool(options, "GXFogInterpolation", true));
 
         LinearLayout play = Ui.card(this, page);
         Ui.heading(this, play).setText(R.string.section_gameplay);
-        onePan = toggle(play, R.string.one_pan, R.string.one_pan_note,
+        onePan = Ui.toggle(this, play, R.string.one_pan, R.string.one_pan_note,
             GameSettings.bool(options, "GXTouchOneFingerPan", true));
-        money = toggle(play, R.string.money, R.string.money_note,
+        money = Ui.toggle(this, play, R.string.money, R.string.money_note,
             GameSettings.bool(options, "ShowMoneyPerMinute", false));
         zoomLabel = Ui.text(this, play, 15, Ui.TEXT);
         zoom = new SeekBar(this);
@@ -106,7 +102,7 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout adv = Ui.card(this, page);
         Ui.heading(this, adv).setText(R.string.section_advanced);
-        debugMenu = toggle(adv, R.string.debug_menu, R.string.debug_menu_note,
+        debugMenu = Ui.toggle(this, adv, R.string.debug_menu, R.string.debug_menu_note,
             GameSettings.bool(options, "DebugMenu", false));
 
         Ui.button(this, page, R.string.save, true, v -> save());
@@ -188,42 +184,4 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    private Spinner spinner(LinearLayout parent, int label, int choices) {
-        Ui.text(this, parent, 15, Ui.TEXT).setText(label);
-        Spinner s = new Spinner(this, Spinner.MODE_DROPDOWN);
-        ArrayAdapter<CharSequence> adapter = new ArrayAdapter<CharSequence>(this,
-                android.R.layout.simple_spinner_item, getResources().getTextArray(choices)) {
-            @Override
-            public View getView(int position, View convert, ViewGroup group) {
-                View v = super.getView(position, convert, group);
-                ((TextView) v).setTextColor(Ui.ACCENT);
-                ((TextView) v).setTextSize(16);
-                return v;
-            }
-        };
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        s.setAdapter(adapter);
-        s.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int i, long id) { }
-            @Override public void onNothingSelected(AdapterView<?> p) { }
-        });
-        parent.addView(s);
-        return s;
-    }
-
-    private Switch toggle(LinearLayout parent, int label, int note, boolean on) {
-        Switch s = new Switch(this);
-        s.setText(label);
-        s.setTextSize(15);
-        s.setTextColor(Ui.TEXT);
-        s.setChecked(on);
-        s.setPadding(0, Ui.dp(this, 10), 0, 0);
-        s.setThumbTintList(new android.content.res.ColorStateList(
-            new int[][] {{android.R.attr.state_checked}, {}}, new int[] {Ui.ACCENT, 0xFFB0BEC5}));
-        s.setTrackTintList(new android.content.res.ColorStateList(
-            new int[][] {{android.R.attr.state_checked}, {}}, new int[] {0x88E0A526, 0x55B0BEC5}));
-        parent.addView(s);
-        Ui.text(this, parent, 13, Ui.MUTED).setText(note);
-        return s;
-    }
 }

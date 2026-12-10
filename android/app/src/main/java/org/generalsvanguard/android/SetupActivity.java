@@ -12,7 +12,6 @@ import android.util.Log;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
@@ -67,15 +66,9 @@ public final class SetupActivity extends Activity {
         Ui.button(this, home, R.string.settings, false,
             v -> startActivity(new Intent(this, SettingsActivity.class)));
 
-        LinearLayout diagnostics = Ui.card(this, page);
-        Switch diagnosticWindow = new Switch(this);
-        diagnosticWindow.setText(R.string.diagnostic_window);
-        diagnosticWindow.setTextColor(Ui.TEXT);
-        diagnosticWindow.setChecked(Diagnostics.windowEnabled(this));
-        diagnostics.addView(diagnosticWindow);
-        diagnosticWindow.setOnCheckedChangeListener((button, checked) ->
-            Diagnostics.setWindowEnabled(this, checked));
-        copyGameLog = Ui.button(this, diagnostics, R.string.copy_game_log, false, v -> copyGameLog());
+        Ui.button(this, home, R.string.graphics_diagnostics, false,
+            v -> startActivity(new Intent(this, GraphicsDiagnosticsActivity.class)));
+        copyGameLog = Ui.button(this, home, R.string.copy_game_log, false, v -> Diagnostics.copyLastGameLog(this));
 
         // Step 1: the player's own Zero Hour files.
         LinearLayout one = Ui.card(this, page);
@@ -118,18 +111,6 @@ public final class SetupActivity extends Activity {
     protected void onResume() {
         super.onResume();
         copyGameLog.setVisibility(Diagnostics.hasSessionLog(this) ? View.VISIBLE : View.GONE);
-    }
-
-    private void copyGameLog() {
-        if (!Diagnostics.hasSessionLog(this)) {
-            return;
-        }
-        try {
-            Diagnostics.copy(this, R.string.copy_game_log, Diagnostics.gameLogTail(this, 96 * 1024));
-            Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show();
-        } catch (IOException error) {
-            Toast.makeText(this, R.string.game_log_unavailable, Toast.LENGTH_SHORT).show();
-        }
     }
 
     private Path dataDir() {
@@ -347,11 +328,15 @@ public final class SetupActivity extends Activity {
 
     private void openGame() {
         boolean diagnosticsEnabled = Diagnostics.windowEnabled(this);
+        boolean vulkan = GameSettings.useVulkan(this);
+        int[] overrides = Diagnostics.graphicsOverrides(this);
         if (!gameRunning()) {
-            Diagnostics.startSession(this, diagnosticsEnabled);
+            Diagnostics.startSession(this, diagnosticsEnabled, vulkan, overrides);
         }
         Intent game = new Intent(this, GameActivity.class)
             .putExtra(Diagnostics.EXTRA_WINDOW, diagnosticsEnabled)
+            .putExtra(GameActivity.EXTRA_VULKAN, vulkan)
+            .putExtra(Diagnostics.EXTRA_GRAPHICS, overrides)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         // Keep this activity below the isolated game process. The game exits
         // that process after flushing its log, returning to this same screen.

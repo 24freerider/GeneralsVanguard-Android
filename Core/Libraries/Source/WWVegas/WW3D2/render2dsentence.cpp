@@ -398,8 +398,14 @@ Render2DSentenceClass::Build_Textures ()
 
 		new_texture->Get_Filter().Set_U_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_CLAMP);
 		new_texture->Get_Filter().Set_V_Addr_Mode(TextureFilterClass::TEXTURE_ADDRESS_CLAMP);
-		new_texture->Get_Filter().Set_Min_Filter(TextureFilterClass::FILTER_TYPE_NONE);
-		new_texture->Get_Filter().Set_Mag_Filter(TextureFilterClass::FILTER_TYPE_NONE);
+		auto glyphFilter = TextureFilterClass::FILTER_TYPE_NONE;
+#ifdef __ANDROID__
+		static const char *smoothText = std::getenv("GX_ANDROID_TEXT_SMOOTH");
+		if (!smoothText || smoothText[0] != '0')
+			glyphFilter = TextureFilterClass::FILTER_TYPE_LINEAR;
+#endif
+		new_texture->Get_Filter().Set_Min_Filter(glyphFilter);
+		new_texture->Get_Filter().Set_Mag_Filter(glyphFilter);
 		new_texture->Get_Filter().Set_Mip_Mapping(TextureFilterClass::FILTER_TYPE_NONE);
 
 		//

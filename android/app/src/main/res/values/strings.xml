@@ -49,6 +49,23 @@
     <string name="copy_diagnostics">Copy text</string>
     <string name="send_diagnostics">Share…</string>
     <string name="diagnostics_copied">Diagnostics copied</string>
+    <string name="graphics_diagnostics">Graphics diagnostics</string>
+    <string name="graphics_diagnostics_note">Change one option at a time and compare the same scene after starting the game again.</string>
+    <string name="diagnostic_window_note">Shows graphics information during play and makes the game log available when you return to the launcher.</string>
+    <string name="diagnostics_water_style">RA3-style water</string>
+    <string name="diagnostics_water_motion">Animated water and foam</string>
+    <string name="diagnostics_water_note">Vulkan supports the water shaders for highlights and foam.</string>
+    <string name="diagnostics_shadows">Object shadows</string>
+    <string name="diagnostics_fog_filter">Soft fog-of-war edges</string>
+    <string name="diagnostics_text_filter">Smooth text edges</string>
+    <string name="diagnostics_locked_icons">Dim locked command icons</string>
+    <string name="diagnostics_software_textures">Software BC texture decoding (OpenGL ES)</string>
+    <string name="diagnostics_reset_overrides">Reset graphics overrides</string>
+    <string-array name="graphics_override_choices">
+        <item>Game default</item>
+        <item>On</item>
+        <item>Off</item>
+    </string-array>
     <string name="diagnostic_window">Diagnostic window in game</string>
     <string name="diagnostics_short">Diagnostics</string>
     <string name="copy_game_log">Copy last game log</string>
@@ -81,8 +98,8 @@
     <string name="ground_note">Vanguard\'s improved terrain rendering.</string>
     <string name="fx_light">Effect lighting</string>
     <string name="fx_light_note">Explosions and muzzle flashes light up the units around them. Costs performance.</string>
-    <string name="fog">Smooth fog of war</string>
-    <string name="fog_note">Soft edges on the shroud instead of tiles.</string>
+    <string name="fog">Fade fog of war</string>
+    <string name="fog_note">Fade cells as their visibility changes.</string>
     <string name="money">Show money per minute</string>
     <string name="money_note">Income rate next to your money.</string>
     <string name="zoom_step">Zoom step: %1$d%%</string>
