@@ -2,8 +2,6 @@ package org.generalsvanguard.android;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
@@ -140,8 +138,7 @@ public final class SettingsActivity extends Activity {
                 new AlertDialog.Builder(this)
                     .setTitle(R.string.share_diagnostics)
                     .setPositiveButton(R.string.copy_diagnostics, (dialog, button) -> {
-                        getSystemService(ClipboardManager.class).setPrimaryClip(
-                            ClipData.newPlainText(getString(R.string.share_diagnostics), report));
+                        Diagnostics.copy(this, R.string.share_diagnostics, report);
                         Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show();
                     })
                     .setNeutralButton(R.string.send_diagnostics, (dialog, button) -> {

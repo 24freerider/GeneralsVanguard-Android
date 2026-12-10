@@ -1,5 +1,6 @@
 package org.generalsvanguard.android;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,6 +11,11 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.RelativeLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.io.IOException;
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
 
@@ -20,6 +26,44 @@ public final class GameActivity extends SDLActivity {
         // SDLActivity queues its default window style during setup. Apply the
         // game style on the UI thread after that message.
         getWindow().getDecorView().post(this::enterImmersiveMode);
+        if (getIntent().getBooleanExtra(Diagnostics.EXTRA_WINDOW, false)
+                && mLayout instanceof RelativeLayout) {
+            Button diagnostics = new Button(this);
+            diagnostics.setText(R.string.diagnostics_short);
+            RelativeLayout.LayoutParams position = new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+            position.addRule(RelativeLayout.ALIGN_PARENT_TOP);
+            position.addRule(RelativeLayout.CENTER_HORIZONTAL);
+            mLayout.addView(diagnostics, position);
+            diagnostics.setOnClickListener(v -> showDiagnosticWindow());
+        }
+    }
+
+    private void showDiagnosticWindow() {
+        TextView log = new TextView(this);
+        log.setTextIsSelectable(true);
+        log.setTypeface(android.graphics.Typeface.MONOSPACE);
+        int pad = Ui.dp(this, 16);
+        log.setPadding(pad, pad, pad, pad);
+        log.setText(R.string.collecting);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(log);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.diagnostic_window)
+            .setView(scroll).setPositiveButton(android.R.string.ok, null).show();
+        new Thread(() -> {
+            String tail;
+            try {
+                tail = Diagnostics.gameLogTail(this, 16 * 1024);
+            } catch (IOException error) {
+                tail = getString(R.string.game_log_unavailable);
+            }
+            String result = tail;
+            runOnUiThread(() -> {
+                if (dialog.isShowing() && !isDestroyed()) {
+                    log.setText(result);
+                }
+            });
+        }, "game-log-preview").start();
     }
 
     @Override

@@ -9,9 +9,12 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -40,6 +43,7 @@ public final class SetupActivity extends Activity {
     private Button download;
     private Button packFolder;
     private Button playOffline;
+    private Button copyGameLog;
     private TextView step1;
     private TextView step2;
     private TextView step2Note;
@@ -52,11 +56,6 @@ public final class SetupActivity extends Activity {
         List<Uri> shared = sharedZips(intent);
         boolean manage = ACTION_MANAGE_DATA.equals(intent.getAction()) || !shared.isEmpty();
         boolean ready = !manage && hasGameData() && hasVanguardData();
-        if (ready && (gameRunning() || ACTION_PLAY.equals(intent.getAction()))) {
-            openGame(); // Back to the running game, as before.
-            return;
-        }
-
         LinearLayout page = Ui.page(this);
         Ui.title(this, page, getString(R.string.app_name), getString(R.string.tagline));
 
@@ -67,6 +66,16 @@ public final class SetupActivity extends Activity {
         playOffline = Ui.button(this, home, R.string.play_offline, false, v -> openGame());
         Ui.button(this, home, R.string.settings, false,
             v -> startActivity(new Intent(this, SettingsActivity.class)));
+
+        LinearLayout diagnostics = Ui.card(this, page);
+        Switch diagnosticWindow = new Switch(this);
+        diagnosticWindow.setText(R.string.diagnostic_window);
+        diagnosticWindow.setTextColor(Ui.TEXT);
+        diagnosticWindow.setChecked(Diagnostics.windowEnabled(this));
+        diagnostics.addView(diagnosticWindow);
+        diagnosticWindow.setOnCheckedChangeListener((button, checked) ->
+            Diagnostics.setWindowEnabled(this, checked));
+        copyGameLog = Ui.button(this, diagnostics, R.string.copy_game_log, false, v -> copyGameLog());
 
         // Step 1: the player's own Zero Hour files.
         LinearLayout one = Ui.card(this, page);
@@ -92,7 +101,9 @@ public final class SetupActivity extends Activity {
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_UPDATE));
 
         showStatus(null);
-        if (!shared.isEmpty()) {
+        if (ready && state == null && (gameRunning() || ACTION_PLAY.equals(intent.getAction()))) {
+            openGame();
+        } else if (!shared.isEmpty()) {
             startImport(PICK_UPDATE, shared);
         } else if (ready) {
             // Like the desktop launcher: look for new Vanguard data while the player looks at the menu.
@@ -100,6 +111,24 @@ public final class SetupActivity extends Activity {
         } else if (!manage && hasGameData()) {
             // Zero Hour is in but Vanguard data is not: fetch it without being asked.
             checkForData(true);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        copyGameLog.setVisibility(Diagnostics.hasSessionLog(this) ? View.VISIBLE : View.GONE);
+    }
+
+    private void copyGameLog() {
+        if (!Diagnostics.hasSessionLog(this)) {
+            return;
+        }
+        try {
+            Diagnostics.copy(this, R.string.copy_game_log, Diagnostics.gameLogTail(this, 96 * 1024));
+            Toast.makeText(this, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show();
+        } catch (IOException error) {
+            Toast.makeText(this, R.string.game_log_unavailable, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -317,10 +346,16 @@ public final class SetupActivity extends Activity {
     }
 
     private void openGame() {
+        boolean diagnosticsEnabled = Diagnostics.windowEnabled(this);
+        if (!gameRunning()) {
+            Diagnostics.startSession(this, diagnosticsEnabled);
+        }
         Intent game = new Intent(this, GameActivity.class)
+            .putExtra(Diagnostics.EXTRA_WINDOW, diagnosticsEnabled)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        // Keep this activity below the isolated game process. The game exits
+        // that process after flushing its log, returning to this same screen.
         startActivity(game);
-        finish();
     }
 
     /** The game runs in its own process and holds its files open; end it before changing them. */

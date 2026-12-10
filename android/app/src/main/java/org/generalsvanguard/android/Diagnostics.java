@@ -1,6 +1,8 @@
 package org.generalsvanguard.android;
 
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.opengl.EGL14;
 import android.opengl.EGLConfig;
 import android.opengl.EGLContext;
@@ -11,6 +13,7 @@ import android.os.Build;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,8 +22,50 @@ import java.util.stream.Stream;
 /** A plain-text report for bug reports: the device, its GPU, the settings and the app's recent log. */
 final class Diagnostics {
     private static final int LOG_LIMIT = 120 * 1024;
+    static final String EXTRA_WINDOW = "diagnostics_window";
+    private static final String PREFS = "diagnostics";
+    private static final String SESSION_START = "session_start";
 
     private Diagnostics() {
+    }
+
+    static boolean windowEnabled(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(EXTRA_WINDOW, false);
+    }
+
+    static void setWindowEnabled(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(EXTRA_WINDOW, enabled).apply();
+    }
+
+    static void startSession(Context context, boolean enabled) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(SESSION_START, enabled ? System.currentTimeMillis() : 0L).apply();
+    }
+
+    private static Path gameLog(Context context) {
+        return context.getFilesDir().toPath().resolve("Profile").resolve("generals-stderr.log");
+    }
+
+    static boolean hasSessionLog(Context context) {
+        long start = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(SESSION_START, 0L);
+        if (start == 0L) {
+            return false;
+        }
+        try {
+            Path file = gameLog(context);
+            return Files.getLastModifiedTime(file).toMillis() >= start && Files.size(file) > 0;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    static String gameLogTail(Context context, int limit) throws IOException {
+        return readTail(gameLog(context), limit);
+    }
+
+    static void copy(Context context, int label, String text) {
+        context.getSystemService(ClipboardManager.class).setPrimaryClip(
+            ClipData.newPlainText(context.getString(label), text));
     }
 
     static String report(Context context) {
@@ -97,14 +142,27 @@ final class Diagnostics {
 
     private static void appendFile(StringBuilder out, Path file, int limit) {
         try {
-            byte[] data = Files.readAllBytes(file);
-            int from = Math.max(0, data.length - limit);
-            if (from > 0) {
-                out.append("[... first ").append(from).append(" bytes left out ...]\n");
-            }
-            out.append(new String(data, from, data.length - from, StandardCharsets.UTF_8)).append('\n');
+            out.append(readTail(file, limit)).append('\n');
         } catch (IOException e) {
             out.append("(not there)\n");
+        }
+    }
+
+    private static String readTail(Path file, int limit) throws IOException {
+        try (RandomAccessFile input = new RandomAccessFile(file.toFile(), "r")) {
+            long length = input.length();
+            int count = (int) Math.min(length, limit);
+            long omitted = length - count;
+            byte[] data = new byte[count];
+            input.seek(omitted);
+            input.readFully(data);
+            String tail = new String(data, StandardCharsets.UTF_8);
+            // A bounded tail may begin in the middle of a UTF-8 character or line.
+            int firstLine = tail.indexOf('\n');
+            if (omitted > 0 && firstLine >= 0) {
+                tail = tail.substring(firstLine + 1);
+            }
+            return omitted == 0 ? tail : "[... earlier log lines omitted ...]\n" + tail;
         }
     }
 
