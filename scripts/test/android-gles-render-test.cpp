@@ -83,7 +83,7 @@ int main()
     D3DPRESENT_PARAMETERS params{};
     params.BackBufferWidth = 80;
     params.BackBufferHeight = 64;
-    params.BackBufferFormat = D3DFMT_X8R8G8B8;
+    params.BackBufferFormat = D3DFMT_A8R8G8B8;
     params.EnableAutoDepthStencil = TRUE;
     params.AutoDepthStencilFormat = D3DFMT_D24S8;
     assert(SUCCEEDED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, reinterpret_cast<HWND>(window), 0, &params, &device)));
@@ -275,6 +275,41 @@ int main()
     pixel("Shader without secondary vertex color", 14, 38, {0, 0, 0});
     pixel("Shader with secondary vertex color", 38, 38, {255, 0, 0});
     device->SetTexture(0, nullptr);
+
+    // The soft shoreline blends by the destination alpha initialized by the scene.
+    device->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_TEX1);
+    device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    device->SetRenderState(D3DRS_ZENABLE, FALSE);
+    device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_DESTALPHA);
+    device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVDESTALPHA);
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0x400000ff, 1, 0);
+    device->BeginScene();
+    draw(atlas, 4, 4, 24, 24, 0.5f, 0.25f, 0.25f);
+    device->EndScene();
+    pixel("Shoreline blend reads the preserved scene alpha", 14, 14, {64, 0, 191});
+
+    // Heat distortion samples a full-size copy of the scene as a texture.
+    IDirect3DTexture8 *heatBackground = nullptr;
+    assert(SUCCEEDED(device->CreateTexture(80, 64, 1, D3DUSAGE_RENDERTARGET,
+        params.BackBufferFormat, D3DPOOL_DEFAULT, &heatBackground)));
+    IDirect3DSurface8 *heatSurface = nullptr;
+    assert(SUCCEEDED(heatBackground->GetSurfaceLevel(0, &heatSurface)));
+    device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff00ff00, 1, 0);
+    device->BeginScene();
+    draw(blue, 0, 0, 80, 32, 0.5f, 0.25f, 0.25f);
+    device->EndScene();
+    assert(SUCCEEDED(device->CopyRects(backbuffer, nullptr, 0, heatSurface, nullptr)));
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xffff0000, 1, 0);
+    device->BeginScene();
+    draw(heatBackground, 0, 0, 80, 64, 0.5f, 0, 0, 1);
+    device->EndScene();
+    pixel("Heat distortion copies the top of the scene", 20, 12, {0, 0, 255});
+    pixel("Heat distortion copies the bottom of the scene", 20, 52, {0, 255, 0});
+    device->SetTexture(0, nullptr);
+    heatSurface->Release();
+    heatBackground->Release();
     smallDepth->Release();
     smallSurface->Release();
     smallTarget->Release();

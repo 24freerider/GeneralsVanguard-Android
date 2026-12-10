@@ -81,10 +81,6 @@ final class GameDataImporter {
         }
     }
 
-    static void recordManifestOrdinal(Path data, long ordinal) throws IOException {
-        Files.write(data.resolve(ORDINAL_FILE), Long.toString(ordinal).getBytes());
-    }
-
     static synchronized void recordZip(Path privateStorage, String name) throws IOException {
         if (name == null || name.isEmpty()) {
             return;
@@ -106,7 +102,17 @@ final class GameDataImporter {
      * gxmdl_*.zip) or a folder of loose overrides. Files with the same path are replaced,
      * matching directory names case-insensitively as the game does.
      */
-    static synchronized void updateFromZip(InputStream source, Path privateStorage) throws IOException {
+    static void updateFromZip(InputStream source, Path privateStorage) throws IOException {
+        updateFromZip(source, privateStorage, null);
+    }
+
+    static void updateFromVerifiedZip(VanguardDownloader.VerifiedInput source, Path privateStorage)
+            throws IOException {
+        updateFromZip(source, privateStorage, source);
+    }
+
+    private static synchronized void updateFromZip(InputStream source, Path privateStorage,
+            VanguardDownloader.VerifiedInput verified) throws IOException {
         Path data = privateStorage.resolve("GameData");
         if (!hasGameData(data)) {
             throw new IOException("Import the Zero Hour game data first.");
@@ -114,6 +120,9 @@ final class GameDataImporter {
         Path staging = Files.createTempDirectory(privateStorage, ".update-");
         try {
             unzip(source, staging);
+            if (verified != null) {
+                verified.verify();
+            }
             Path root = contentRoot(staging);
             if (isEmpty(root)) {
                 throw new IOException("The ZIP is empty.");

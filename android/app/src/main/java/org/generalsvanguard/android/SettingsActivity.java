@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
 import android.widget.LinearLayout;
+import android.widget.EditText;
+import android.widget.AdapterView;
+import android.view.View;
 import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.Switch;
@@ -13,6 +16,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -27,6 +32,13 @@ public final class SettingsActivity extends Activity {
     private Spinner fps;
     private Spinner detail;
     private Spinner renderer;
+    private Spinner renderScale;
+    private SeekBar textScale;
+    private SeekBar interfaceScale;
+    private Switch attackMove;
+    private Switch alternateMouse;
+    private Switch dxvkHud;
+    private Switch detailedLogging;
     private Switch governor;
     private Switch ground;
     private Switch fxLight;
@@ -72,7 +84,39 @@ public final class SettingsActivity extends Activity {
         LinearLayout gfx = Ui.card(this, page);
         Ui.heading(this, gfx).setText(R.string.section_graphics);
         renderer = Ui.spinner(this, gfx, R.string.renderer, R.array.renderer_choices);
-        renderer.setSelection(GameSettings.useVulkan(this) ? 1 : 0);
+        renderer.setSelection(GameSettings.renderer(this));
+        TextView gpu = Ui.text(this, gfx, 13, Ui.MUTED);
+        new Thread(() -> {
+            String name = Diagnostics.gpu();
+            runOnUiThread(() -> {
+                if (!isDestroyed()) {
+                    gpu.setText(getString(R.string.gpu_name, name));
+                }
+            });
+        }, "launcher-gpu").start();
+        LinearLayout gles = Ui.card(this, gfx);
+        renderScale = Ui.spinner(this, gles, R.string.render_scale, R.array.render_scale_choices);
+        renderScale.setSelection(GameSettings.renderScale(this));
+        LinearLayout vulkan = Ui.card(this, gfx);
+        Ui.button(this, vulkan, R.string.dxvk_config, false, v -> editDxvkConfig());
+        dxvkHud = Ui.toggle(this, vulkan, R.string.dxvk_hud, R.string.dxvk_hud_note,
+            GameSettings.bool(options, "GXAndroidDxvkHud", false));
+        renderer.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                gles.setVisibility(position == GameSettings.VULKAN ? View.GONE : View.VISIBLE);
+                vulkan.setVisibility(position == GameSettings.VULKAN ? View.VISIBLE : View.GONE);
+            }
+
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        Ui.button(this, gfx, R.string.pc_graphics_preset, false, v -> {
+            renderer.setSelection(GameSettings.VULKAN);
+            detail.setSelection(DETAIL_VALUES.length - 1);
+            governor.setChecked(false);
+            renderScale.setSelection(0);
+            ground.setChecked(true);
+            fxLight.setChecked(true);
+        });
         ground = Ui.toggle(this, gfx, R.string.ground, R.string.ground_note,
             GameSettings.bool(options, "GXGround", true));
         fxLight = Ui.toggle(this, gfx, R.string.fx_light, R.string.fx_light_note,
@@ -82,6 +126,14 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout play = Ui.card(this, page);
         Ui.heading(this, play).setText(R.string.section_gameplay);
+        int textPercent = GameSettings.integer(options, "ResolutionFontAdjustment", 70);
+        textScale = sizeSlider(play, R.string.game_text_size, 0, 150, textPercent < 0 ? 70 : textPercent, 1);
+        interfaceScale = sizeSlider(play, R.string.game_interface_scale, 100, 200,
+            GameSettings.integer(options, "GXUiScale", 100), 10);
+        alternateMouse = Ui.toggle(this, play, R.string.alternate_mouse, R.string.alternate_mouse_note,
+            GameSettings.bool(options, "UseAlternateMouse", false));
+        attackMove = Ui.toggle(this, play, R.string.double_click_attack_move, R.string.double_click_attack_move_note,
+            GameSettings.bool(options, "UseDoubleClickAttackMove", false));
         onePan = Ui.toggle(this, play, R.string.one_pan, R.string.one_pan_note,
             GameSettings.bool(options, "GXTouchOneFingerPan", true));
         money = Ui.toggle(this, play, R.string.money, R.string.money_note,
@@ -102,6 +154,8 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout adv = Ui.card(this, page);
         Ui.heading(this, adv).setText(R.string.section_advanced);
+        detailedLogging = Ui.toggle(this, adv, R.string.detailed_graphics_logging, R.string.detailed_graphics_logging_note,
+            GameSettings.bool(options, "GXAndroidDetailedLogging", false));
         debugMenu = Ui.toggle(this, adv, R.string.debug_menu, R.string.debug_menu_note,
             GameSettings.bool(options, "DebugMenu", false));
 
@@ -110,6 +164,13 @@ public final class SettingsActivity extends Activity {
             fps.setSelection(0);
             detail.setSelection(0);
             renderer.setSelection(0);
+            renderScale.setSelection(0);
+            textScale.setProgress(70);
+            interfaceScale.setProgress(0);
+            alternateMouse.setChecked(false);
+            attackMove.setChecked(false);
+            dxvkHud.setChecked(false);
+            detailedLogging.setChecked(false);
             governor.setChecked(true);
             ground.setChecked(true);
             fxLight.setChecked(false);
@@ -120,6 +181,67 @@ public final class SettingsActivity extends Activity {
             debugMenu.setChecked(false);
         });
         Ui.button(this, page, R.string.share_diagnostics, false, v -> shareDiagnostics());
+    }
+
+    private SeekBar sizeSlider(LinearLayout parent, int label, int min, int max, int current, int step) {
+        TextView title = Ui.text(this, parent, 15, Ui.TEXT);
+        SeekBar slider = new SeekBar(this);
+        slider.setId(label);
+        title.setLabelFor(label);
+        slider.setMax((max - min) / step);
+        slider.setProgress(Math.max(min, Math.min(max, current)) / step - min / step);
+        title.setText(getString(label, min + slider.getProgress() * step));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar view, int value, boolean user) {
+                title.setText(getString(label, min + value * step));
+            }
+            @Override public void onStartTrackingTouch(SeekBar view) {}
+            @Override public void onStopTrackingTouch(SeekBar view) {}
+        });
+        parent.addView(slider);
+        return slider;
+    }
+
+    private void editDxvkConfig() {
+        Path config = GameSettings.dxvkConfig(this);
+        EditText editor = new EditText(this);
+        editor.setTypeface(android.graphics.Typeface.MONOSPACE);
+        editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editor.setMinLines(6);
+        editor.setMaxLines(12);
+        try {
+            Path bundled = getFilesDir().toPath().resolve("GameData").resolve("dxvk.conf");
+            Path source = Files.isRegularFile(config) ? config : bundled;
+            if (Files.isRegularFile(source)) {
+                editor.setText(new String(Files.readAllBytes(source), StandardCharsets.UTF_8));
+            }
+        } catch (IOException error) {
+            Toast.makeText(this, error.getLocalizedMessage(), Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        new AlertDialog.Builder(this).setTitle(R.string.dxvk_config).setView(editor)
+            .setPositiveButton(R.string.save, (d, w) -> writeDxvkConfig(config, editor.getText().toString()))
+            .setNeutralButton(R.string.reset, (d, w) -> writeDxvkConfig(config, ""))
+            .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void writeDxvkConfig(Path config, String contents) {
+        try {
+            if (contents.trim().isEmpty()) {
+                Files.deleteIfExists(config);
+            } else {
+                Files.createDirectories(config.getParent());
+                Path temporary = config.resolveSibling("dxvk.conf.tmp");
+                Files.write(temporary, contents.getBytes(StandardCharsets.UTF_8));
+                Files.move(temporary, config, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            }
+            Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
+        } catch (IOException error) {
+            Toast.makeText(this, getString(R.string.save_failed, error.getLocalizedMessage()), Toast.LENGTH_LONG).show();
+        }
     }
 
     /** Device, GPU, settings and the recent log, to send with a bug report. */
@@ -159,6 +281,12 @@ public final class SettingsActivity extends Activity {
         if (lod != null) {
             changes.put("StaticGameLOD", lod);
         }
+        changes.put("ResolutionFontAdjustment", Integer.toString(textScale.getProgress()));
+        changes.put("GXUiScale", Integer.toString(100 + interfaceScale.getProgress() * 10));
+        changes.put("UseAlternateMouse", alternateMouse.isChecked() ? "yes" : "no");
+        changes.put("UseDoubleClickAttackMove", attackMove.isChecked() ? "yes" : "no");
+        changes.put("GXAndroidDxvkHud", dxvkHud.isChecked() ? "yes" : "no");
+        changes.put("GXAndroidDetailedLogging", detailedLogging.isChecked() ? "yes" : "no");
         changes.put("GXLookGovernor", governor.isChecked() ? "yes" : "no");
         changes.put("GXGround", ground.isChecked() ? "yes" : "no");
         changes.put("GXFxLight", fxLight.isChecked() ? "yes" : "no");
@@ -174,7 +302,8 @@ public final class SettingsActivity extends Activity {
             GameSettings.stopGame(this);
             GameSettings.write(file, changes);
             GameSettings.setFpsLimit(this, FPS_VALUES[fps.getSelectedItemPosition()]);
-            GameSettings.setUseVulkan(this, renderer.getSelectedItemPosition() == 1);
+            GameSettings.setRenderer(this, renderer.getSelectedItemPosition());
+            GameSettings.setRenderScale(this, renderScale.getSelectedItemPosition());
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show();
             finish();
         } catch (IOException error) {

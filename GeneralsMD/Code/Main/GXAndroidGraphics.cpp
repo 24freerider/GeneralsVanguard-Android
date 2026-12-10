@@ -11,7 +11,11 @@
 
 static bool configureVirtualBackbuffer(int width, int height)
 {
-	return d3d8gles_SetVirtualBackbuffer(width, height, width, height, 0) != 0;
+	const char *scale = std::getenv("VANGUARD_ANDROID_RENDER_SCALE");
+	const int percent = scale ? SDL_clamp(std::atoi(scale), 50, 100) : 100;
+	const int renderWidth = width * percent / 100;
+	const int renderHeight = height * percent / 100;
+	return d3d8gles_SetVirtualBackbuffer(width, height, renderWidth, renderHeight, percent < 100) != 0;
 }
 
 bool GXAndroidUsesVulkan()

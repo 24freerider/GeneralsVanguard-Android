@@ -11,9 +11,10 @@ from zipfile import ZipFile
 REQUIRED = {
     "libc++_shared.so", "libmain.so", "libSDL3.so", "libSDL3_image.so",
     "libdxvk_d3d8.so", "libdxvk_d3d9.so", "libfreetype.so", "libgamespy.so",
+    "libEGL_angle.so", "libGLESv2_angle.so",
 }
 LICENSE_ASSETS = {
-    "DXVK-LICENSE.txt", "FFmpeg-LGPL-2.1.txt", "LICENSE.md",
+    "ANGLE-LICENSE.txt", "DXVK-LICENSE.txt", "FFmpeg-LGPL-2.1.txt", "LICENSE.md",
     "OpenAL-Soft-LGPL.txt", "THIRD_PARTY_ANDROID.txt", "THIRD_PARTY_NOTICES.txt",
 }
 

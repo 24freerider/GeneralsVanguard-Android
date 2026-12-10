@@ -24,6 +24,8 @@ install -m 644 "$build/_deps/openal_soft-src/COPYING" "$build/apk-assets/OpenAL-
 install -m 644 "$root/android/THIRD_PARTY_ANDROID.txt" "$build/apk-assets/"
 install -m 644 "$root/THIRD_PARTY_NOTICES.txt" "$build/apk-assets/THIRD_PARTY_NOTICES.txt"
 
+"$root/scripts/build/android/stage-angle.sh" "$build"
+
 gradle_options=("-PvanguardNativeBuild=$build" --no-daemon --console=plain)
 if [[ -n ${VANGUARD_VERSION_CODE:-} ]]; then
     gradle_options+=("-PvanguardVersionCode=$VANGUARD_VERSION_CODE")

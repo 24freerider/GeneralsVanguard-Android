@@ -2,13 +2,12 @@ package org.generalsvanguard.android;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.FilterInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -49,17 +48,27 @@ final class VanguardDownloader {
             this.hash = hash;
             this.size = size;
         }
+
+        String identity() {
+            return hash + "-" + size;
+        }
+
+        String tier() {
+            return name.substring(0, name.indexOf('_'));
+        }
     }
 
     static final class Manifest {
         final long ordinal;
         final String base;
         final List<Artifact> artifacts;
+        final String signedDocument;
 
-        Manifest(long ordinal, String base, List<Artifact> artifacts) {
+        Manifest(long ordinal, String base, List<Artifact> artifacts, String signedDocument) {
             this.ordinal = ordinal;
             this.base = base;
             this.artifacts = artifacts;
+            this.signedDocument = signedDocument;
         }
 
         List<Artifact> data() {
@@ -92,19 +101,23 @@ final class VanguardDownloader {
     static Manifest fetchManifest(int timeoutMs) throws IOException {
         HttpURLConnection http = open(MANIFEST_URL, timeoutMs);
         try (InputStream in = http.getInputStream()) {
-            ByteArrayOutputStream body = new ByteArrayOutputStream();
-            byte[] buffer = new byte[1024];
-            int n;
-            while ((n = in.read(buffer)) > 0) {
-                body.write(buffer, 0, n);
-                if (body.size() > MANIFEST_MAX) {
-                    throw new IOException("The Vanguard manifest is too large.");
-                }
-            }
-            return parse(body.toString(StandardCharsets.US_ASCII.name()));
+            return readManifest(in);
         } finally {
             http.disconnect();
         }
+    }
+
+    static Manifest readManifest(InputStream input) throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        byte[] buffer = new byte[1024];
+        int n;
+        while ((n = input.read(buffer)) != -1) {
+            body.write(buffer, 0, n);
+            if (body.size() > MANIFEST_MAX) {
+                throw new IOException("The Vanguard manifest is too large.");
+            }
+        }
+        return parse(body.toString(StandardCharsets.US_ASCII.name()));
     }
 
     /** gxlaunch.c parse_manifest: payload|signature, fields split on '|'. */
@@ -147,7 +160,7 @@ final class VanguardDownloader {
                 }
             }
         }
-        return new Manifest(parseLong(f[1]), f[5], artifacts);
+        return new Manifest(parseLong(f[1]), f[5], artifacts, document.trim());
     }
 
     private static long parseLong(String text) throws IOException {
@@ -158,64 +171,88 @@ final class VanguardDownloader {
         }
     }
 
-    /** Downloads one artifact into dir and checks its hash (gxlaunch.c hash_matches). */
-    static Path download(Manifest manifest, Artifact artifact, Path dir, Progress progress)
+    static void download(Manifest manifest, Artifact artifact, OutputStream output, Progress progress)
             throws IOException {
         HttpURLConnection http = open(manifest.url(artifact), 30000);
         try (InputStream input = http.getInputStream()) {
-            return copyVerified(input, artifact, dir, progress);
+            VerifiedInput checked = new VerifiedInput(input, artifact, progress);
+            byte[] buffer = new byte[1 << 16];
+            int n;
+            while ((n = checked.read(buffer)) != -1) {
+                output.write(buffer, 0, n);
+            }
+            checked.verify();
         } finally {
             http.disconnect();
         }
     }
 
-    /** Stages a ZIP from the network or a user-selected folder under the same signed manifest. */
-    static Path copyVerified(InputStream in, Artifact artifact, Path dir, Progress progress)
-            throws IOException {
-        byte[] want;
-        try {
-            want = Base64.getUrlDecoder().decode(artifact.hash);
-        } catch (IllegalArgumentException error) {
-            throw new IOException("The manifest hash of " + artifact.name + " is malformed.", error);
+    /** Counts and hashes the ZIP as it is downloaded or unpacked. The caller owns the source. */
+    static final class VerifiedInput extends FilterInputStream {
+        private final Artifact artifact;
+        private final byte[] expected;
+        private final MessageDigest sha;
+        private final Progress progress;
+        private long bytes;
+        private long lastReport;
+
+        VerifiedInput(InputStream input, Artifact artifact, Progress progress) throws IOException {
+            super(input);
+            this.artifact = artifact;
+            this.progress = progress;
+            try {
+                expected = Base64.getUrlDecoder().decode(artifact.hash);
+                sha = MessageDigest.getInstance("SHA-256");
+            } catch (IllegalArgumentException | NoSuchAlgorithmException error) {
+                throw new IOException("Invalid hash for " + artifact.name, error);
+            }
+            if (expected.length == 0 || expected.length > 32 || artifact.size <= 0) {
+                throw new IOException("Invalid signed size or hash for " + artifact.name);
+            }
         }
-        if (want.length == 0 || want.length > 32 || artifact.size <= 0) {
-            throw new IOException("The manifest size or hash of " + artifact.name + " is invalid.");
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            int read = in.read(buffer, offset, length);
+            if (read > 0) {
+                count(read);
+                sha.update(buffer, offset, read);
+            }
+            return read;
         }
-        MessageDigest sha;
-        try {
-            sha = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException error) {
-            throw new IOException(error);
+
+        @Override public int read() throws IOException {
+            int value = in.read();
+            if (value != -1) {
+                count(1);
+                sha.update((byte) value);
+            }
+            return value;
         }
-        Path file = dir.resolve(artifact.name);
-        long done = 0;
-        try (OutputStream out = Files.newOutputStream(file)) {
+
+        @Override public void close() {
+            // ZipInputStream closes its wrapper before verify() reads the remaining ZIP directory.
+        }
+
+        private void count(int amount) throws IOException {
+            bytes += amount;
+            if (bytes > artifact.size) {
+                throw new IOException(artifact.name + " exceeds its signed size.");
+            }
+            if (bytes - lastReport >= (1 << 20)) {
+                progress.update(artifact.name, bytes, artifact.size);
+                lastReport = bytes;
+            }
+        }
+
+        void verify() throws IOException {
             byte[] buffer = new byte[1 << 16];
-            int n;
-            long lastReport = 0;
-            while ((n = in.read(buffer)) > 0) {
-                done += n;
-                if (done > artifact.size) {
-                    throw new IOException(artifact.name + " is larger than the manifest says.");
-                }
-                out.write(buffer, 0, n);
-                sha.update(buffer, 0, n);
-                if (done - lastReport > (1 << 20)) {
-                    progress.update(artifact.name, done, artifact.size);
-                    lastReport = done;
-                }
+            while (read(buffer) != -1) {
+                // The ZIP reader can stop before the archive's trailing central directory.
             }
-            if (done != artifact.size) {
-                throw new IOException(artifact.name + " is incomplete. Check the connection and try again.");
-            }
-            if (!Arrays.equals(want, Arrays.copyOf(sha.digest(), want.length))) {
+            if (bytes != artifact.size || !Arrays.equals(expected, Arrays.copyOf(sha.digest(), expected.length))) {
                 throw new IOException(artifact.name + " does not match the signed manifest.");
             }
-        } catch (IOException | RuntimeException error) {
-            Files.deleteIfExists(file);
-            throw error;
         }
-        return file;
     }
 
     private static HttpURLConnection open(String url, int timeoutMs) throws IOException {

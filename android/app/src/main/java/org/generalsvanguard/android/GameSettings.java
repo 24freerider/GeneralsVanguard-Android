@@ -20,6 +20,10 @@ import java.util.Map;
 final class GameSettings {
     private static final String PREFS = "launcher";
     private static final String FPS = "fps";
+    private static final String RENDERER = "renderer";
+    static final String[] RENDERERS = {"gles", "gles_angle", "vulkan"};
+    static final int VULKAN = 2;
+    static final int[] RENDER_SCALES = {100, 77, 67, 59, 50};
 
     /** No cap chosen: the game's own default. */
     static final int FPS_DEFAULT = 0;
@@ -46,12 +50,31 @@ final class GameSettings {
         prefs(context).edit().putInt(FPS, fps).commit();
     }
 
-    static boolean useVulkan(Context context) {
-        return prefs(context).getBoolean("renderer_vulkan", false);
+    static int renderer(Context context) {
+        SharedPreferences settings = prefs(context);
+        String renderer = settings.getString(RENDERER, null);
+        for (int i = 0; i < RENDERERS.length; i++) {
+            if (RENDERERS[i].equals(renderer)) {
+                return i;
+            }
+        }
+        return settings.getBoolean("renderer_vulkan", false) ? VULKAN : 0;
     }
 
-    static void setUseVulkan(Context context, boolean useVulkan) {
-        prefs(context).edit().putBoolean("renderer_vulkan", useVulkan).commit();
+    static void setRenderer(Context context, int renderer) {
+        prefs(context).edit().putString(RENDERER, RENDERERS[renderer]).apply();
+    }
+
+    static int renderScale(Context context) {
+        return Math.max(0, Math.min(RENDER_SCALES.length - 1, prefs(context).getInt("render_scale", 0)));
+    }
+
+    static void setRenderScale(Context context, int scale) {
+        prefs(context).edit().putInt("render_scale", scale).apply();
+    }
+
+    static Path dxvkConfig(Context context) {
+        return optionsFile(context).resolveSibling("dxvk.conf");
     }
 
     /** The game's command line for the chosen cap. */

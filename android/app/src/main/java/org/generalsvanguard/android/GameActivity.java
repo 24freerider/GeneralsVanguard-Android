@@ -16,11 +16,14 @@ import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
 
 public final class GameActivity extends SDLActivity {
-    static final String EXTRA_VULKAN = "vulkan_renderer";
+    static final String EXTRA_RENDERER = "game_renderer";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -115,8 +118,32 @@ public final class GameActivity extends SDLActivity {
     /** The launcher's command-line settings (frame-rate cap), chosen in SettingsActivity. */
     @Override
     protected String[] getArguments() {
-        nativeSetenv("VANGUARD_ANDROID_RENDERER",
-            getIntent().getBooleanExtra(EXTRA_VULKAN, false) ? "vulkan" : "gles");
+        int renderer = getIntent().getIntExtra(EXTRA_RENDERER, 0);
+        nativeSetenv("VANGUARD_ANDROID_RENDERER", GameSettings.RENDERERS[renderer]);
+        nativeSetenv("VANGUARD_ANDROID_RENDER_SCALE",
+            Integer.toString(GameSettings.RENDER_SCALES[GameSettings.renderScale(this)]));
+        try {
+            Map<String, String> graphics = GameSettings.read(GameSettings.optionsFile(this));
+            if (renderer == GameSettings.VULKAN && GameSettings.bool(graphics, "GXAndroidDxvkHud", false)) {
+                nativeSetenv("DXVK_HUD", "devinfo,fps,frametimes");
+            }
+            if (GameSettings.bool(graphics, "GXAndroidDetailedLogging", false)) {
+                nativeSetenv("VANGUARD_ANDROID_DIAGNOSTICS", "1");
+            }
+            int interfaceSize = GameSettings.integer(graphics, "GXUiScale", 100);
+            if (interfaceSize != 100) {
+                nativeSetenv("GX_UI_LAYOUT", "uniform");
+                nativeSetenv("GX_UI_SCALE", Double.toString(interfaceSize / 100.0));
+            }
+        } catch (IOException error) {
+            android.util.Log.w("Vanguard", "Could not read the graphics preferences", error);
+        }
+        if (renderer == GameSettings.VULKAN) {
+            Path dxvk = GameSettings.dxvkConfig(this);
+            if (Files.isRegularFile(dxvk)) {
+                nativeSetenv("DXVK_CONFIG_FILE", dxvk.toString());
+            }
+        }
         nativeSetenv("VANGUARD_ANDROID_DIAGNOSTICS",
             getIntent().getBooleanExtra(Diagnostics.EXTRA_WINDOW, false) ? "1" : "0");
         int[] overrides = getIntent().getIntArrayExtra(Diagnostics.EXTRA_GRAPHICS);

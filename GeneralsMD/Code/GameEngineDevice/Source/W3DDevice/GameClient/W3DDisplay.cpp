@@ -34,6 +34,10 @@
 static void drawFramerateBar();
 
 // SYSTEM INCLUDES ////////////////////////////////////////////////////////////
+#ifdef __ANDROID__
+extern "C" int d3d8gles_UpscaleSceneNow();
+#endif
+
 #include <numeric>
 #include <stdlib.h>
 #ifdef __APPLE__
@@ -3520,6 +3524,9 @@ AGAIN:
 				// draw all views of the world
 				drawViews();
 				gxGfxMark(GXGFX_SCENE);
+#ifdef __ANDROID__
+				d3d8gles_UpscaleSceneNow();
+#endif
 
 				// draw the user interface
 				TheInGameUI->DRAW();

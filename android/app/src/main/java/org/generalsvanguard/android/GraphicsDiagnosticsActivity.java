@@ -24,7 +24,7 @@ public final class GraphicsDiagnosticsActivity extends Activity {
 
         LinearLayout graphics = Ui.card(this, page);
         Spinner renderer = Ui.spinner(this, graphics, R.string.renderer, R.array.renderer_choices);
-        renderer.setSelection(GameSettings.useVulkan(this) ? 1 : 0);
+        renderer.setSelection(GameSettings.renderer(this));
         Ui.text(this, graphics, 13, Ui.MUTED).setText(R.string.diagnostics_water_note);
 
         int[] values = Diagnostics.graphicsOverrides(this);
@@ -41,7 +41,7 @@ public final class GraphicsDiagnosticsActivity extends Activity {
                 values[i] = OVERRIDES[options[i].getSelectedItemPosition()];
             }
             Diagnostics.saveGraphics(this, values, window.isChecked());
-            GameSettings.setUseVulkan(this, renderer.getSelectedItemPosition() == 1);
+            GameSettings.setRenderer(this, renderer.getSelectedItemPosition());
             finish();
         });
         Ui.button(this, page, R.string.diagnostics_reset_overrides, false, v -> {

@@ -250,6 +250,17 @@ bool DX8Wrapper::Pillarbox_Setup(int gameW, int gameH)
 		}
 	}
 
+#ifdef __ANDROID__
+	if (s_configureVirtualBackbuffer) {
+		s_virtualBackbufferActive = s_configureVirtualBackbuffer(gameW, gameH);
+		if (s_virtualBackbufferActive) {
+			// The GLES renderer presents its own backbuffer. Keep the same fit rect for input.
+			Set_Pillarbox_Rect(gameW, gameH, bbW, bbH, density);
+			return true;
+		}
+	}
+#endif
+
 	// No pillarbox needed if backbuffer matches game resolution
 	// GeneralsX: log this exit: it was the only silent one, so a healthy run and a run that never left the placeholder
 	// window looked the same. macOS fullscreen creates the device against SDL3Main's 1024x768 placeholder window, and
@@ -272,16 +283,6 @@ bool DX8Wrapper::Pillarbox_Setup(int gameW, int gameH)
 		return false;
 	}
 
-#ifdef __ANDROID__
-	if (s_configureVirtualBackbuffer) {
-		s_virtualBackbufferActive = s_configureVirtualBackbuffer(gameW, gameH);
-		if (s_virtualBackbufferActive) {
-			// The GLES renderer presents its own backbuffer. Keep the same fit rect for input.
-			Set_Pillarbox_Rect(gameW, gameH, bbW, bbH, density);
-			return true;
-		}
-	}
-#endif
 
 	// GeneralsX: allocation failures log an ERROR: silently returning false left s_pillarboxEnabled false, so the scene
 	// drew onto a window-sized backbuffer while Render2DClass and the viewport kept the GAME resolution.

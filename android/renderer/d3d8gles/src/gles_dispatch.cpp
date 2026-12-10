@@ -46,6 +46,7 @@ typedef void (GL_APIENTRY *PFN_glAttachShader)(GLuint program, GLuint shader);
 typedef void (GL_APIENTRY *PFN_glBindBuffer)(GLenum target, GLuint buffer);
 typedef void (GL_APIENTRY *PFN_glBindBufferBase)(GLenum target, GLuint index, GLuint buffer);
 typedef void (GL_APIENTRY *PFN_glBindFramebuffer)(GLenum target, GLuint framebuffer);
+typedef void (GL_APIENTRY *PFN_glBlitFramebuffer)(GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
 typedef void (GL_APIENTRY *PFN_glBindRenderbuffer)(GLenum target, GLuint renderbuffer);
 typedef void (GL_APIENTRY *PFN_glBindTexture)(GLenum target, GLuint texture);
 typedef void (GL_APIENTRY *PFN_glBindVertexArray)(GLuint array);
@@ -139,6 +140,7 @@ PFN_glAttachShader d3d8gles_pfn_glAttachShader = nullptr;
 PFN_glBindBuffer d3d8gles_pfn_glBindBuffer = nullptr;
 PFN_glBindBufferBase d3d8gles_pfn_glBindBufferBase = nullptr;
 PFN_glBindFramebuffer d3d8gles_pfn_glBindFramebuffer = nullptr;
+PFN_glBlitFramebuffer d3d8gles_pfn_glBlitFramebuffer = nullptr;
 PFN_glBindRenderbuffer d3d8gles_pfn_glBindRenderbuffer = nullptr;
 PFN_glBindTexture d3d8gles_pfn_glBindTexture = nullptr;
 PFN_glBindVertexArray d3d8gles_pfn_glBindVertexArray = nullptr;
@@ -329,6 +331,15 @@ GL_APICALL void GL_APIENTRY glBindFramebuffer(GLenum target, GLuint framebuffer)
 {
 	gxrt::post([target, framebuffer] { d3d8gles_pfn_glBindFramebuffer(target, framebuffer); });
 }
+
+GL_APICALL void GL_APIENTRY glBlitFramebuffer(GLint x0, GLint y0, GLint x1, GLint y1,
+    GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter)
+{
+	gxrt::post([=] {
+		d3d8gles_pfn_glBlitFramebuffer(x0, y0, x1, y1, dstX0, dstY0, dstX1, dstY1, mask, filter);
+	});
+}
+
 
 GL_APICALL void GL_APIENTRY glBindRenderbuffer(GLenum target, GLuint renderbuffer)
 {
@@ -841,6 +852,8 @@ bool d3d8gles_LoadGLESDispatch(const char *libName)
 	if (!d3d8gles_pfn_glBindBufferBase) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glBindBufferBase in %s\n", libName); ok = false; }
 	d3d8gles_pfn_glBindFramebuffer = reinterpret_cast<PFN_glBindFramebuffer>(dlsym(lib, "glBindFramebuffer"));
 	if (!d3d8gles_pfn_glBindFramebuffer) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glBindFramebuffer in %s\n", libName); ok = false; }
+	d3d8gles_pfn_glBlitFramebuffer = reinterpret_cast<PFN_glBlitFramebuffer>(dlsym(lib, "glBlitFramebuffer"));
+	if (!d3d8gles_pfn_glBlitFramebuffer) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glBlitFramebuffer in %s\n", libName); ok = false; }
 	d3d8gles_pfn_glBindRenderbuffer = reinterpret_cast<PFN_glBindRenderbuffer>(dlsym(lib, "glBindRenderbuffer"));
 	if (!d3d8gles_pfn_glBindRenderbuffer) { fprintf(stderr, "[d3d8gles] GLES dispatch: missing symbol glBindRenderbuffer in %s\n", libName); ok = false; }
 	d3d8gles_pfn_glBindTexture = reinterpret_cast<PFN_glBindTexture>(dlsym(lib, "glBindTexture"));

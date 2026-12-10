@@ -33,6 +33,8 @@ final class Diagnostics {
 
     enum GraphicsOption {
         WATER_STYLE(R.string.diagnostics_water_style, "GX_WATER_RA3"),
+        SHORE(R.string.diagnostics_soft_shore, "GX_ANDROID_SOFT_SHORES"),
+        HEAT(R.string.diagnostics_heat_effects, "GX_ANDROID_HEAT_EFFECTS"),
         WATER_MOTION(R.string.diagnostics_water_motion, "GX_WATER_LIVE"),
         SHADOWS(R.string.diagnostics_shadows, "GX_ANDROID_DRAW_SHADOWS"),
         FOG_FILTER(R.string.diagnostics_fog_filter, "GX_ANDROID_FOG_FILTER"),
@@ -57,11 +59,11 @@ final class Diagnostics {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(EXTRA_WINDOW, false);
     }
 
-    static void startSession(Context context, boolean enabled, boolean vulkan, int[] values) {
+    static void startSession(Context context, boolean enabled, int renderer, int[] values) {
         SharedPreferences.Editor edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         edit.putLong(SESSION_START, enabled ? System.currentTimeMillis() : 0L);
         if (enabled) {
-            edit.putString(SESSION_GRAPHICS, graphicsSummary(vulkan, values));
+            edit.putString(SESSION_GRAPHICS, graphicsSummary(context, renderer, values));
         } else {
             edit.remove(SESSION_GRAPHICS);
         }
@@ -91,9 +93,9 @@ final class Diagnostics {
         edit.putBoolean(EXTRA_WINDOW, window).apply();
     }
 
-    private static String graphicsSummary(boolean vulkan, int[] values) {
+    private static String graphicsSummary(Context context, int renderer, int[] values) {
         StringBuilder text = new StringBuilder("Renderer: ");
-        text.append(vulkan ? "Vulkan / DXVK" : "OpenGL ES").append('\n');
+        text.append(context.getResources().getTextArray(R.array.renderer_choices)[renderer]).append('\n');
         for (GraphicsOption option : GraphicsOption.values()) {
             int value = values[option.ordinal()];
             text.append(option.key).append(" = ").append(value < 0 ? "default" : Integer.toString(value))
@@ -160,7 +162,7 @@ final class Diagnostics {
             out.append(", SoC ").append(Build.SOC_MANUFACTURER).append(' ').append(Build.SOC_MODEL);
         }
         out.append('\n').append("GPU: ").append(gpu()).append('\n');
-        out.append(graphicsSummary(GameSettings.useVulkan(context), graphicsOverrides(context)));
+        out.append(graphicsSummary(context, GameSettings.renderer(context), graphicsOverrides(context)));
         out.append("Frame-rate setting: ").append(GameSettings.fpsLimit(context)).append('\n');
 
         out.append("\n--- Options.ini ---\n");
@@ -182,7 +184,7 @@ final class Diagnostics {
     }
 
     /** GL_RENDERER from a throwaway GLES context: the same chip the game's Vulkan driver runs on. */
-    private static String gpu() {
+    static String gpu() {
         EGLDisplay display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         if (display == EGL14.EGL_NO_DISPLAY || !EGL14.eglInitialize(display, null, 0, null, 0)) {
             return "unknown";

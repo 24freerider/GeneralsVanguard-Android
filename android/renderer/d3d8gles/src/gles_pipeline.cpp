@@ -457,12 +457,16 @@ bool WebGLPipeline::initContext(int w, int h, SDL_Window *window)
 	}
 
 	// Resolve against the GLES implementation that owns SDL's EGL context.
-	if (!d3d8gles_LoadGLESDispatch("libGLESv3.so")) {
+	const char *implementation = SDL_GetHint(SDL_HINT_OPENGL_LIBRARY);
+	const char *driver = implementation ? implementation : "libGLESv3.so";
+	if (!d3d8gles_LoadGLESDispatch(driver)) {
 		SDL_GL_DestroyContext((SDL_GLContext)m_glContext);
 		m_glContext = nullptr;
 		return false;
 	}
 
+	fprintf(stderr, "[GXGLES] backend=%s gpu=%s\n", driver,
+		reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
 	const char *extensions = (const char *)glGetString(GL_EXTENSIONS);
 	// DXT1-only drivers still need software decoding for DXT3 and DXT5.
 	const bool supportsS3TC = extensions && strstr(extensions, "GL_EXT_texture_compression_s3tc");
@@ -3808,26 +3812,10 @@ void WebGLPipeline::clear(WebGLDevice *dev, unsigned flags, uint32_t argb, float
 	if (flags & D3DCLEAR_TARGET) {
 		float c[4];
 		argbToFloats(argb, c);
-		// GeneralsX @bugfix Android port 09/04/2026 D3D8's Clear() alpha
-		// component is meaningless on a real Windows backbuffer (no OS-level
-		// compositing depends on it there), so callers have always felt free
-		// to pass whatever's convenient -- e.g. W3DDisplay.cpp's main
-		// per-frame Begin_Render() clear reuses TheWaterTransparency->
-		// m_minWaterOpacity as this value, which has nothing to do with
-		// wanting the actual screen transparent. That's harmless as long as
-		// the default framebuffer has no alpha channel to write to, but
-		// becomes a real hazard on Android if it ever does (SurfaceFlinger
-		// can and does composite a GL-backed Surface's alpha against
-		// whatever is behind it). Force full opacity on the DEFAULT
-		// framebuffer specifically (m_curFBO==0, i.e. the real on-screen
-		// backbuffer) regardless of whatever alpha the caller asked for --
-		// offscreen render targets (m_curFBO!=0, e.g. water reflections)
-		// keep using the caller's real alpha, since those aren't presented
-		// directly to the OS compositor.
-		// GeneralsX @bugfix Android port 02/10/2026 The virtual backbuffer is the backbuffer too:
-		// cleared with the caller's alpha (m_minWaterOpacity) it left a destination alpha the window
-		// never had, and every blend that reads it came out different with the upscaler on.
-		if (m_curFBO == 0 || (m_vbActive && m_curFBO == m_vbFBO)) c[3] = 1.0f;
+		// Only the compositor surface must stay opaque. The scene uses the
+		// virtual backbuffer's alpha as a coverage mask for shallow water.
+		// The presentation shaders write opaque alpha when they copy it out.
+		if (m_curFBO == 0) c[3] = 1.0f;
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		glClearColor(c[0], c[1], c[2], c[3]);
 		mask |= GL_COLOR_BUFFER_BIT;
@@ -3939,6 +3927,51 @@ void WebGLPipeline::setRenderTarget(WebGLDevice * /*dev*/, WebGLTexture *tex)
 	m_yFlip = -1.0f;
 	// Rendered content supersedes the CPU shadow from now on.
 	tex->m_gl.dirty = false;
+}
+
+bool WebGLPipeline::copyRenderTarget(WebGLTexture *source, WebGLTexture *destination)
+{
+	if (!m_ctxReady)
+		return false;
+
+	const int width = destination->m_levels[0]->m_width;
+	const int height = destination->m_levels[0]->m_height;
+	const GLuint readFbo = source ? source->m_gl.fbo : backbufferFBO();
+	const int readWidth = source ? width : (readFbo ? m_vbRW : m_vbActive ? m_winW : m_fbWidth);
+	const int readHeight = source ? height : (readFbo ? m_vbRH : m_vbActive ? m_winH : m_fbHeight);
+	if (readWidth <= 0 || readHeight <= 0)
+		return false;
+
+	// Depth and viewport belong to the currently bound scene target. Set up
+	// only the colour attachment here so the copy leaves both untouched.
+	if (!destination->m_gl.name || destination->m_gl.dirty) {
+		uploadTexture(destination);
+		m_lastBoundTex[0] = m_lastBoundTex[1] = ~0u;
+	}
+	if (!destination->m_gl.name)
+		return false;
+	if (destination->m_gl.fbo == 0) {
+		glGenFramebuffers(1, &destination->m_gl.fbo);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination->m_gl.fbo);
+		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, destination->m_gl.name, 0);
+		if (glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+			glBindFramebuffer(GL_FRAMEBUFFER, m_curFBO);
+			glDeleteFramebuffers(1, &destination->m_gl.fbo);
+			destination->m_gl.fbo = 0;
+			return false;
+		}
+	}
+
+	// A backbuffer's GL storage starts with the bottom screen row, unlike
+	// D3D textures. Convert it to top-row-first while copying.
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, destination->m_gl.fbo);
+	glDisable(GL_SCISSOR_TEST);
+	glBlitFramebuffer(0, source ? 0 : readHeight, readWidth, source ? readHeight : 0,
+	                  0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	glBindFramebuffer(GL_FRAMEBUFFER, m_curFBO);
+	destination->m_gl.dirty = false;
+	return true;
 }
 
 // GeneralsX @bugfix Android port 09/05/2026 See the declaration in

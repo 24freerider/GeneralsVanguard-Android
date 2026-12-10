@@ -11,7 +11,9 @@
     <string name="renderer">Vykresľovanie</string>
     <string name="diagnostics_water_style">Voda v štýle RA3</string>
     <string name="diagnostics_water_motion">Pohyb vody a pena</string>
-    <string name="diagnostics_water_note">Vulkan podporuje vodné shadery na odlesky a penu.</string>
+    <string name="diagnostics_soft_shore">Plynulý prechod vody pri brehu</string>
+    <string name="diagnostics_heat_effects">Chvenie horúceho vzduchu</string>
+    <string name="diagnostics_water_note">Vulkan podporuje plné shadery odleskov a peny. OpenGL ES vykresľuje aj animovanú penu pri brehu.</string>
     <string name="diagnostics_shadows">Tiene objektov</string>
     <string name="diagnostics_fog_filter">Mäkké okraje hmly vojny</string>
     <string name="diagnostics_text_filter">Vyhladené okraje písma</string>
@@ -25,4 +27,25 @@
         <item>Zapnuté</item>
         <item>Vypnuté</item>
     </string-array>
+    <string name="step2">Krok 2 · Dáta Vanguardu</string>
+    <string name="step2_done">Dáta Vanguardu sú nainštalované</string>
+    <string name="step2_note">Vyber priečinok, stiahni doň ZIP archívy Vanguardu a potom ich načítaj. Môžeš importovať aj vlastné ZIP archívy.</string>
+    <string name="download_data">Stiahnuť ZIP archívy Vanguardu</string>
+    <string name="pack_folder">Vybrať priečinok na stiahnutie</string>
+    <string name="pack_folder_location">Priečinok na stiahnutie: %1$s</string>
+    <string name="pack_folder_missing">Vyber zapisovateľný priečinok pre ZIP archívy.</string>
+    <string name="pack_folder_selected">Priečinok je vybraný.</string>
+    <string name="pack_folder_failed">Priečinok nie je dostupný. Vyber zapisovateľný priečinok v Dokumentoch.</string>
+    <string name="pack_install">Načítať dáta Vanguardu z priečinka</string>
+    <string name="pack_update_pending">Aktualizácia sa prerušila. Načítaj dáta z priečinka a dokonči ju.</string>
+    <string name="pack_verifying">Kontrolujem ZIP %1$s…</string>
+    <string name="pack_installing">Inštalujem %1$s…</string>
+    <string name="download_installed">Dáta Vanguardu sú pripravené. Spusti hru.</string>
+    <string name="download_done">Archívy sú v priečinku %1$s. Na inštaláciu použi tlačidlo Načítať dáta Vanguardu z priečinka.</string>
+    <string name="download_current">Najnovšie dáta Vanguardu už máš nainštalované.</string>
+    <string name="pc_graphics_preset">Vybrať nastavenia grafiky ako na PC</string>
+    <string name="game_text_size">Veľkosť písma v hre · %1$d%%</string>
+    <string name="game_interface_scale">Veľkosť rozhrania v hre · %1$d%%</string>
+    <string name="render_scale">Upscaling pre OpenGL ES</string>
+    <string name="dxvk_config">Upraviť dxvk.conf</string>
 </resources>

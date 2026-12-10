@@ -6,7 +6,7 @@
     <string name="step1_note">Choose the folder of an installed Zero Hour (the one with INIZH.big), or a ZIP of it.</string>
     <string name="step2">Step 2: Vanguard data</string>
     <string name="step2_done">Step 2: Vanguard data ✓</string>
-    <string name="step2_note">The same data the PC launcher downloads, so you can join PC players. It downloads by itself; you can also choose the ZIPs (gxreq_….zip).</string>
+    <string name="step2_note">Choose a folder for the Vanguard ZIPs, download the packs, then load them. You can also import ZIPs you already have.</string>
     <string name="step2_installed">Installed: %1$s</string>
     <string name="check_failed">Ready. Could not check for Vanguard updates (no connection?).</string>
     <string name="play">Play</string>
@@ -23,22 +23,21 @@
     <string name="importing">Importing… this can take a few minutes.</string>
     <string name="import_failed">Import failed. %1$s</string>
     <string name="update_done">Added %1$d ZIP file(s).</string>
-    <string name="download_data">Download Vanguard data (like the launcher)</string>
+    <string name="download_data">Download Vanguard ZIPs</string>
     <string name="checking">Checking for Vanguard data updates…</string>
-    <string name="download_title">Vanguard data</string>
-    <string name="download_confirm">Download %1$d MB of Vanguard data? Use Wi-Fi for large downloads.</string>
-    <string name="download_start">Download</string>
-    <string name="pack_folder">Choose ZIP storage folder</string>
-    <string name="pack_folder_selected">Vanguard ZIP storage selected. Keep this folder to reuse the ZIPs after reinstalling.</string>
+    <string name="pack_folder">Choose Vanguard download folder</string>
+    <string name="pack_folder_location">Download folder: %1$s</string>
+    <string name="pack_folder_missing">Choose a writable folder for your ZIPs.</string>
+    <string name="pack_update_pending">A Vanguard update was interrupted. Load the data from your folder to finish it.</string>
+    <string name="pack_installing">Installing %1$s…</string>
+    <string name="download_installed">Vanguard data is ready. Tap Play.</string>
+    <string name="pack_folder_selected">Download folder selected.</string>
     <string name="pack_folder_failed">Cannot access this folder. Choose a writable folder in Documents.</string>
-    <string name="pack_confirm">Install %1$d MB of Vanguard data? The app checks your ZIP storage folder first and downloads only missing or invalid ZIPs.</string>
-    <string name="pack_install">Install data</string>
+    <string name="pack_install">Load Vanguard data from folder</string>
     <string name="pack_verifying">Checking saved ZIP %1$s…</string>
-    <string name="pack_saving">Saving verified ZIP %1$s…</string>
-    <string name="pack_save_failed">Vanguard data is ready, but some ZIPs could not be saved to the selected folder.</string>
     <string name="downloading_start">Starting the download…</string>
     <string name="downloading">Downloading %1$s: %2$d / %3$d MB</string>
-    <string name="download_done">Vanguard data is up to date. Tap Play.</string>
+    <string name="download_done">Vanguard ZIPs are in %1$s. Use Load Vanguard data from folder to install.</string>
     <string name="download_current">You already have the newest Vanguard data.</string>
     <string name="download_failed">Download failed. %1$s</string>
     <string name="settings">Settings</string>
@@ -54,7 +53,9 @@
     <string name="diagnostic_window_note">Shows graphics information during play and makes the game log available when you return to the launcher.</string>
     <string name="diagnostics_water_style">RA3-style water</string>
     <string name="diagnostics_water_motion">Animated water and foam</string>
-    <string name="diagnostics_water_note">Vulkan supports the water shaders for highlights and foam.</string>
+    <string name="diagnostics_soft_shore">Soft water edges</string>
+    <string name="diagnostics_heat_effects">Heat distortion</string>
+    <string name="diagnostics_water_note">Vulkan supports the full water shaders for highlights and foam. OpenGL ES also draws animated shoreline foam.</string>
     <string name="diagnostics_shadows">Object shadows</string>
     <string name="diagnostics_fog_filter">Soft fog-of-war edges</string>
     <string name="diagnostics_text_filter">Smooth text edges</string>
@@ -72,9 +73,31 @@
     <string name="game_log_unavailable">The game log is unavailable.</string>
     <string-array name="renderer_choices">
         <item>OpenGL ES (default)</item>
+        <item>OpenGL ES + ANGLE</item>
         <item>Vulkan (DXVK)</item>
     </string-array>
     <string name="section_gameplay">Controls and gameplay</string>
+    <string name="gpu_name">Device GPU: %1$s</string>
+    <string name="pc_graphics_preset">Select PC graphics preset</string>
+    <string name="render_scale">Upscaling for OpenGL ES</string>
+    <string-array name="render_scale_choices">
+        <item>Off · Native resolution</item>
+        <item>Ultra · 77%</item>
+        <item>Quality · 67%</item>
+        <item>Balanced · 59%</item>
+        <item>Performance · 50%</item>
+    </string-array>
+    <string name="dxvk_config">Edit dxvk.conf</string>
+    <string name="dxvk_hud">DXVK performance overlay</string>
+    <string name="dxvk_hud_note">Show the device, frame rate and frame timings in Vulkan.</string>
+    <string name="game_text_size">Game text size · %1$d%%</string>
+    <string name="game_interface_scale">Game interface scale · %1$d%%</string>
+    <string name="alternate_mouse">Alternate mouse controls</string>
+    <string name="alternate_mouse_note">Use the right mouse button to give orders.</string>
+    <string name="double_click_attack_move">Double-click attack move</string>
+    <string name="double_click_attack_move_note">A double-click on the battlefield orders an attack move.</string>
+    <string name="detailed_graphics_logging">Detailed graphics log</string>
+    <string name="detailed_graphics_logging_note">Include graphics pipeline and command icon details in the game log.</string>
     <string name="fps_limit">Frame-rate limit</string>
     <string-array name="fps_choices">
         <item>Game default</item>

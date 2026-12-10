@@ -177,6 +177,7 @@ public:
 	// copied zeroes -- see the call site in d3d8gles.cpp's CopyRects for the
 	// visual bug that caused.
 	void readbackRenderTarget(WebGLTexture *tex);
+	bool copyRenderTarget(WebGLTexture *source, WebGLTexture *destination);
 
 	// GeneralsX @feature Android port 09/09/2026 One-shot diagnostic: read a small
 	// block out of a full-screen render target and print what is actually in it.

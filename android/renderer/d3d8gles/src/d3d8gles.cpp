@@ -1298,6 +1298,24 @@ public:
 				return D3DERR_INVALIDCALL;
 		}
 
+		auto *sourceTexture = src->m_ownerTex;
+		auto *destinationTexture = dst->m_ownerTex;
+		const bool sourceRendered = sourceTexture && sourceTexture->m_gl.fbo &&
+			!sourceTexture->m_gl.dirty && sourceTexture->m_levels[0] == src;
+		const bool gpuCopy = (src == m_backBuffer || sourceRendered) && destinationTexture &&
+			destinationTexture->m_pool == D3DPOOL_DEFAULT && destinationTexture->m_levels.size() == 1 &&
+			(src->m_format == D3DFMT_A8R8G8B8 || src->m_format == D3DFMT_X8R8G8B8);
+		const RECT &firstRect = src_rects[0];
+		const POINT firstDestination = destination(0);
+		if (gpuCopy && rect_count == 1 && firstRect.left == 0 && firstRect.top == 0 &&
+		    firstDestination.x == 0 && firstDestination.y == 0 &&
+		    UINT(firstRect.right) == src->m_width && UINT(firstRect.bottom) == src->m_height &&
+		    src->m_width == dst->m_width && src->m_height == dst->m_height &&
+		    WebGLPipeline::get()->copyRenderTarget(sourceRendered ? sourceTexture : nullptr, destinationTexture))
+			return D3D_OK;
+		if (src == m_backBuffer)
+			return D3DERR_NOTAVAILABLE;
+
 		// GeneralsX @bugfix Android port 09/05/2026 If the SOURCE is a render
 		// target, its CPU shadow bits are stale by construction -- the content
 		// only exists in GL. Pull it back first, or the memcpy below faithfully

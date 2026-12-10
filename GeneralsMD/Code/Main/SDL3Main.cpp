@@ -766,6 +766,12 @@ int main(int argc, char* argv[])
 #endif
 #ifdef __ANDROID__
 		useVulkan = GXAndroidUsesVulkan();
+		const char *androidRenderer = getenv("VANGUARD_ANDROID_RENDERER");
+		if (androidRenderer && strcmp(androidRenderer, "gles_angle") == 0) {
+			SDL_SetHint(SDL_HINT_EGL_LIBRARY, "libEGL_angle.so");
+			SDL_SetHint(SDL_HINT_OPENGL_LIBRARY, "libGLESv2_angle.so");
+			setenv("ANGLE_FEATURE_OVERRIDES_DISABLED", "enablePreRotateSurfaces", 0);
+		}
 		if (!useVulkan)
 			SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
 		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");

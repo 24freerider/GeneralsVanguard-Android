@@ -361,6 +361,24 @@ void beginPan(SDL3Mouse *mouse, SDL_Window *window, int winW, int winH)
 	s_touch.phase = TouchState::PAN;
 }
 
+#ifdef __ANDROID__
+bool cancelArmedTouchCommand()
+{
+	if (TheInGameUI == nullptr || (TheShell != nullptr && TheShell->isShellActive()))
+		return false;
+
+	if (TheInGameUI->getPendingPlaceType() != nullptr) {
+		TheInGameUI->placeBuildAvailable(nullptr, nullptr);
+		return true;
+	}
+	if (TheInGameUI->getGUICommand() != nullptr) {
+		TheInGameUI->setGUICommand(nullptr);
+		return true;
+	}
+	return false;
+}
+#endif
+
 void handleTouchEvent(SDL3Mouse *mouse, SDL_Window *window, const SDL_Event &event)
 {
 	// SDL_tfinger.x/y are normalised 0..1; scale them to window POINTS, not pixels. SDL3Mouse::scaleMouseCoordinates()
@@ -391,6 +409,19 @@ void handleTouchEvent(SDL3Mouse *mouse, SDL_Window *window, const SDL_Event &eve
 			// pans. Five is unreachable by accident during play.
 			sendSyntheticEscape(window);
 		}
+#ifdef __ANDROID__
+		if (s_touch.activeFingers == 2 &&
+		    (s_touch.phase == TouchState::PENDING || s_touch.phase == TouchState::DRAGGING) &&
+		    cancelArmedTouchCommand()) {
+			// Clear the pending action before releasing a held left button. The placement
+			// translator treats that release as a click while a building is still armed.
+			if (s_touch.phase == TouchState::DRAGGING)
+				sendSyntheticMouse(mouse, window, SDL_EVENT_MOUSE_BUTTON_UP,
+				                   s_touch.lastX, s_touch.lastY, SDL_BUTTON_LEFT);
+			s_touch.phase = TouchState::LONGPRESSED;
+			break;
+		}
+#endif
 		if (s_touch.phase == TouchState::IDLE) {
 			// Defer all BUTTON output: a finger landing could become a tap, a
 			// drag-box, a long-press, or the first finger of a camera pan. A
@@ -793,6 +824,12 @@ void updateTouchLongPress(SDL3Mouse *mouse, SDL_Window *window)
 
 	if (s_touch.phase == TouchState::PENDING &&
 	    (SDL_GetTicks() - s_touch.downTicks) >= LONG_PRESS_MS) {
+#ifdef __ANDROID__
+		if (cancelArmedTouchCommand()) {
+			s_touch.phase = TouchState::LONGPRESSED;
+			return;
+		}
+#endif
 		// No LMB was sent yet (deferred), so this is a pure right-click.
 		sendSyntheticMouse(mouse, window, SDL_EVENT_MOUSE_MOTION, s_touch.downX, s_touch.downY);
 		sendSyntheticMouse(mouse, window, SDL_EVENT_MOUSE_BUTTON_DOWN,
