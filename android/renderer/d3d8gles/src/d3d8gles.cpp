@@ -1242,7 +1242,7 @@ public:
 	{
 		// CPU copy between the shadow bits; enough for the engine's
 		// texture-upload path (surface -> texture level).
-		if (!src_surface || !dst_surface) return D3DERR_INVALIDCALL;
+		if (!src_surface || !dst_surface || src_surface == dst_surface) return D3DERR_INVALIDCALL;
 		WebGLSurface *src = static_cast<WebGLSurface *>(src_surface);
 		WebGLSurface *dst = static_cast<WebGLSurface *>(dst_surface);
 		// GeneralsX @build Android port GLES experiment - see
@@ -1266,6 +1266,38 @@ public:
 		// m_alive guard above is a real safety check and stays.
 		if (src->m_format != dst->m_format) return D3DERR_INVALIDCALL;
 
+		const RECT entireSource = {0, 0, LONG(src->m_width), LONG(src->m_height)};
+		if (!src_rects) {
+			src_rects = &entireSource;
+			dst_points = nullptr;
+			rect_count = 1;
+		}
+		if (rect_count == 0) return D3DERR_INVALIDCALL;
+
+		const bool compressed = FormatIsDXT(src->m_format);
+		const unsigned blockSide = compressed ? 4 : 1;
+		const unsigned unitBytes = compressed ? FormatDXTBlockBytes(src->m_format) : FormatBytesPerPixel(src->m_format);
+		const auto destination = [&](UINT i) {
+			return dst_points ? dst_points[i] : POINT{src_rects[i].left, src_rects[i].top};
+		};
+		// Check every rectangle before updating the destination. BC textures
+		// can only replace whole blocks, including the last partial edge block.
+		for (UINT i = 0; i < rect_count; ++i) {
+			const RECT &r = src_rects[i];
+			const POINT p = destination(i);
+			if (r.left < 0 || r.top < 0 || r.right <= r.left || r.bottom <= r.top ||
+			    UINT(r.right) > src->m_width || UINT(r.bottom) > src->m_height ||
+			    p.x < 0 || p.y < 0 || UINT(p.x) >= dst->m_width || UINT(p.y) >= dst->m_height)
+				return D3DERR_INVALIDCALL;
+			const unsigned w = r.right - r.left, h = r.bottom - r.top;
+			if (w > dst->m_width - UINT(p.x) || h > dst->m_height - UINT(p.y))
+				return D3DERR_INVALIDCALL;
+			if (compressed && ((r.left | r.top | p.x | p.y) & 3 ||
+			    (w % 4 && (UINT(r.right) != src->m_width || UINT(p.x) + w != dst->m_width)) ||
+			    (h % 4 && (UINT(r.bottom) != src->m_height || UINT(p.y) + h != dst->m_height))))
+				return D3DERR_INVALIDCALL;
+		}
+
 		// GeneralsX @bugfix Android port 09/05/2026 If the SOURCE is a render
 		// target, its CPU shadow bits are stale by construction -- the content
 		// only exists in GL. Pull it back first, or the memcpy below faithfully
@@ -1274,37 +1306,32 @@ public:
 		// WebGLPipeline::readbackRenderTarget for the full story. The fbo
 		// handle is the discriminator: it is only ever created by
 		// setRenderTarget, so an ordinary texture never takes this path.
-		if (src->m_ownerTex != nullptr && src->m_ownerTex->m_gl.fbo != 0 &&
-		    !src->m_ownerTex->m_levels.empty() && src->m_ownerTex->m_levels[0] == src) {
-			WebGLPipeline::get()->readbackRenderTarget(src->m_ownerTex);
-		}
+		const auto syncRenderedSurface = [](WebGLSurface *surface) {
+			auto *texture = surface->m_ownerTex;
+			if (texture && texture->m_gl.fbo && !texture->m_gl.dirty &&
+			    texture->m_levels[0] == surface)
+				WebGLPipeline::get()->readbackRenderTarget(texture);
+		};
+		syncRenderedSurface(src);
+		const RECT &first = src_rects[0];
+		const POINT firstPoint = destination(0);
+		const bool replacesDestination = firstPoint.x == 0 && firstPoint.y == 0 &&
+			UINT(first.right - first.left) == dst->m_width && UINT(first.bottom - first.top) == dst->m_height;
+		if (!replacesDestination)
+			syncRenderedSurface(dst);
 
-		if (rect_count == 0 || src_rects == nullptr) {
-			const size_t n = src->m_bits.size() < dst->m_bits.size() ? src->m_bits.size() : dst->m_bits.size();
-			memcpy(dst->m_bits.data(), src->m_bits.data(), n);
-			if (dst->m_ownerGL) dst->m_ownerGL->dirty = true;
-			return D3D_OK;
-		}
-
-		if (FormatIsDXT(src->m_format)) {
-			// Block copies with arbitrary rects are not needed in Phase 0.
-			const size_t n = src->m_bits.size() < dst->m_bits.size() ? src->m_bits.size() : dst->m_bits.size();
-			memcpy(dst->m_bits.data(), src->m_bits.data(), n);
-			if (dst->m_ownerGL) dst->m_ownerGL->dirty = true;
-			return D3D_OK;
-		}
-
-		const UINT bpp = FormatBytesPerPixel(src->m_format);
-		for (UINT i = 0; i < rect_count; i++) {
+		for (UINT i = 0; i < rect_count; ++i) {
 			const RECT &r = src_rects[i];
-			LONG dx = dst_points ? dst_points[i].x : r.left;
-			LONG dy = dst_points ? dst_points[i].y : r.top;
-			const LONG rows = r.bottom - r.top;
-			const LONG cols = r.right - r.left;
-			for (LONG row = 0; row < rows; row++) {
-				const BYTE *s = src->m_bits.data() + (r.top + row) * src->m_pitch + r.left * bpp;
-				BYTE *d = dst->m_bits.data() + (dy + row) * dst->m_pitch + dx * bpp;
-				memcpy(d, s, (size_t)cols * bpp);
+			const POINT p = destination(i);
+			const unsigned rows = (r.bottom - r.top + blockSide - 1) / blockSide;
+			const size_t rowBytes = (r.right - r.left + blockSide - 1) / blockSide * unitBytes;
+			const BYTE *s = src->m_bits.data() + size_t(r.top / blockSide) * src->m_pitch + r.left / blockSide * unitBytes;
+			BYTE *d = dst->m_bits.data() + size_t(p.y / blockSide) * dst->m_pitch + p.x / blockSide * unitBytes;
+			if (rowBytes == size_t(src->m_pitch) && rowBytes == size_t(dst->m_pitch)) {
+				memcpy(d, s, rowBytes * rows);
+			} else {
+				for (unsigned row = 0; row < rows; ++row)
+					memcpy(d + row * size_t(dst->m_pitch), s + row * size_t(src->m_pitch), rowBytes);
 			}
 		}
 		if (dst->m_ownerGL) dst->m_ownerGL->dirty = true;

@@ -850,6 +850,7 @@ uint64_t WebGLPipeline::computeProgramKey(WebGLDevice *dev, unsigned fvf) const
 	put(l.xyzrhw ? 1 : 0, 1);
 	put(l.hasNormal ? 1 : 0, 1);
 	put(l.hasDiffuse ? 1 : 0, 1);
+	put(l.hasSpecular ? 1 : 0, 1);
 	put(l.texCount > 2 ? 2 : l.texCount, 2);
 
 	const bool lighting = dev->getRenderState(D3DRS_LIGHTING) != 0 && l.hasNormal && !l.xyzrhw;
@@ -1389,6 +1390,16 @@ WebGLPipeline::ProgramInfo *WebGLPipeline::getProgram(WebGLDevice *dev, unsigned
 	}
 	if (vsh) glDeleteShader(vsh);
 	if (fsh) glDeleteShader(fsh);
+
+	static const bool traceShaders = [] {
+		const char *setting = getenv("VANGUARD_ANDROID_DIAGNOSTICS");
+		return setting && setting[0] == '1';
+	}();
+	if (traceShaders && m_programCount < 64) {
+		fprintf(stderr, "[GXGLES] shader=%016llx fvf=%08x stages=%d color=%u,%u alpha=%u,%u result=%s\n",
+			(unsigned long long)key, fvf, stagesUsed, st[0].colorOp, st[1].colorOp,
+			st[0].alphaOp, st[1].alphaOp, info->prog ? "ok" : "failed");
+	}
 	m_perfProgramBuilds++;
 	m_perfProgramBuildUs += std::chrono::duration<double, std::micro>(
 		std::chrono::steady_clock::now() - buildStart).count();

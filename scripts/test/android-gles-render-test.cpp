@@ -218,6 +218,46 @@ int main()
     pixel("Restricted cameo is dimmed", 14, 38, {0, 96, 0});
     pixel("Available cameo retains the atlas color", 38, 38, {0, 255, 0});
     pixel("Cooldown overlay darkens the available art", 62, 38, {0, 127, 0});
+
+    // Update a single 4x4 atlas cell without altering the neighbouring icons.
+    IDirect3DSurface8 *sourceCell = nullptr;
+    IDirect3DSurface8 *destinationAtlas = nullptr;
+    assert(SUCCEEDED(mips->GetSurfaceLevel(1, &sourceCell)));
+    assert(SUCCEEDED(green->GetSurfaceLevel(0, &destinationAtlas)));
+    const RECT cell = {0, 0, 4, 4};
+    const POINT lowerRight = {4, 4};
+    const POINT outside = {8, 4};
+    assert(device->CopyRects(sourceCell, &cell, 1, destinationAtlas, &outside) == D3DERR_INVALIDCALL);
+    assert(SUCCEEDED(device->CopyRects(sourceCell, &cell, 1, destinationAtlas, &lowerRight)));
+    sourceCell->Release();
+    destinationAtlas->Release();
+    device->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_TEX1);
+    device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xff0000ff, 1, 0);
+    device->BeginScene();
+    draw(green, 4, 4, 24, 24, 0.5f, 0.25f, 0.25f);
+    draw(green, 28, 4, 48, 24, 0.5f, 0.75f, 0.75f);
+    device->EndScene();
+    pixel("Compressed atlas update preserves the neighbouring icon", 14, 14, {0, 255, 0});
+    pixel("Compressed atlas update copies alpha into the selected cell", 38, 14, {0, 0, 255});
+
+    // The pixel shader reads a secondary vertex color only when the vertex
+    // layout supplies it. First cache the otherwise identical unlit shader.
+    device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_SPECULAR);
+    device->BeginScene();
+    drawColored(nullptr, 4, 28, 0xffffffff, 0, 0);
+    struct SpecularVertex { float x, y, z, rhw; uint32_t diffuse, specular; float u, v; };
+    const SpecularVertex specularQuad[] = {
+        {28, 28, 0.5f, 1, 0, 0xffff0000, 0, 0}, {48, 28, 0.5f, 1, 0, 0xffff0000, 0, 0},
+        {28, 48, 0.5f, 1, 0, 0xffff0000, 0, 0}, {48, 48, 0.5f, 1, 0, 0xffff0000, 0, 0},
+    };
+    device->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX1);
+    assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, specularQuad, sizeof(SpecularVertex))));
+    device->EndScene();
+    pixel("Shader without secondary vertex color", 14, 38, {0, 0, 0});
+    pixel("Shader with secondary vertex color", 38, 38, {255, 0, 0});
     device->SetTexture(0, nullptr);
     smallDepth->Release();
     smallSurface->Release();

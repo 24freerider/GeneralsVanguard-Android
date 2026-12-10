@@ -114,6 +114,8 @@ public final class GameActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         nativeSetenv("VANGUARD_ANDROID_RENDERER", GameSettings.useVulkan(this) ? "vulkan" : "gles");
+        nativeSetenv("VANGUARD_ANDROID_DIAGNOSTICS",
+            getIntent().getBooleanExtra(Diagnostics.EXTRA_WINDOW, false) ? "1" : "0");
         return GameSettings.arguments(this);
     }
 
