@@ -23,7 +23,7 @@ The APK contains the engine, native libraries and license notices. Keep your per
 Before a match, Vanguard compares four identity fields of every peer. The Android build has to agree on all four with the official desktop release:
 
 - **Engine** (rule and build switches, tick rate, network ABI). The Android build uses the desktop presets' settings: 64-bit, `SAGE_USE_GLM=ON`, `GX_LOGIC_60HZ=ON`, `SAGE_USE_DETERMINISTIC_MATH=OFF`, `-ffp-contract=off`.
-- **Source** (the text of every file the simulation is built from). The port edits a few of those files for Android (Bionic memory allocation, Android build switches), and upstream's published 0.9.93 binaries were built from a tree whose comments differ from the public tag (`02449845` instead of `AC404C3C`, see [SOURCE.md](../../SOURCE.md)). `scripts/build/android/simid-pin.py` therefore lets the Android build report the source id of the upstream release it is based on (`android/upstream.txt`), but only when both checks pass: the upstream commit still hashes to the recorded tree id, and the port's own edits to hashed files are exactly the reviewed set (`reviewed_delta`). Review a changed set with `simid-pin.py --show-delta`; record it with `simid-pin.py --accept` only when every edit is Android-only and leaves what the simulation computes unchanged. Until then the build prints a warning and the APK joins only peers built from this tree.
+- **Source** (the text of every file the simulation is built from). The port edits a few of those files for Android (Bionic memory allocation, Android build switches), and the published 0.9.94 Zero Hour binaries use Source ID `991425AD`, while the public tag hashes to `662FDDF6`. The difference is documented in [SOURCE.md](../../SOURCE.md). `scripts/build/android/simid-pin.py` therefore lets the Android build report the source id of the upstream release it is based on (`android/upstream.txt`), but only when both checks pass: the upstream commit still hashes to the recorded tree id, and the port's own edits to hashed files are exactly the reviewed set (`reviewed_delta`). Review a changed set with `simid-pin.py --show-delta`; record it with `simid-pin.py --accept` only when every edit is Android-only and leaves what the simulation computes unchanged. Until then the build prints a warning and the APK joins only peers built from this tree.
 - **Data** (loaded INI values and simulation-relevant loose files). The phone needs the same Vanguard data as the desktop, including the release's `gxreq_<id>.zip` and the `gxopt_<id>.zip` and `gxmdl_<id>.zip` when available. The app checks the publisher's [signed manifest](https://dl.wh1ter0se.dev/gxmanifest.txt) using the desktop launcher's Ed25519 public key. It checks the signed size and SHA-256 prefix before installing a downloaded ZIP or reusing a saved one. Installed files and saves remain in place when an APK update uses the same signing key. With no network, the installed data is still available to play.
 - **Ordinal** (name registry construction). Matches when the engine and data match.
 
@@ -47,7 +47,11 @@ The launcher checks the signed desktop Vanguard manifest when an existing instal
 
 ## Following upstream releases
 
-`.github/workflows/android-upstream-sync.yml` checks `wh1ter0se69/GeneralsX-source` once a day. When upstream publishes a release, it merges the tag, records the release's source ids in `android/upstream.txt` and, if the merge is clean and the SimID review still holds, pushes `main`, tags `android-v<version>.1` and starts the signed release build. A merge conflict or a changed SimID delta opens a pull request for review instead. Install each new APK over the old one (same signing key) and add the matching data ZIPs.
+The **Android ARM64 APK** workflow checks `wh1ter0se69/GeneralsVanguard` every six hours. It can also be started manually with **follow_upstream**. When the latest stable tag is newer than `android/upstream.txt`, it merges the tag in the CI workspace, records both source identities and builds a candidate. The workflow uploads the APK and runs the installation smoke test. An unsuccessful merge fails the candidate job for review.
+
+Review the candidate source and check a match with the released PC build using the same installed Vanguard data. Merge the reviewed port and release record into the Android repository. An `android-v<version>.<revision>` tag then starts the signed release workflow. The tagged job requires a reviewed SimID configuration and a successful smoke test before it signs and publishes an APK. Android's normal update install requires a higher version code and the same release certificate.
+
+The launcher fetches the latest signed Vanguard data manifest independently. A new upstream tag still needs a native Android build for its game engine.
 
 ## Build from source
 
@@ -78,7 +82,7 @@ gh secret set ANDROID_SIGNING_PASSWORD --repo 24freerider/GeneralsVanguard-Andro
 keytool -list -v -keystore vanguard-android.p12 -alias vanguard-android
 ```
 
-Set repository Actions variable `ANDROID_SIGNING_SHA256` to the certificate's **SHA256** fingerprint printed by `keytool`. Keep the keystore and password out of Git and chat. The tagged workflow signs the APK with those credentials and verifies the fingerprint before uploading the APK and its SHA-256 checksum. After the branch build and install smoke test pass, an `android-v*` tag runs the signed prerelease job. The upstream `v0.9.93` tag continues to point to upstream.
+Set repository Actions variable `ANDROID_SIGNING_SHA256` to the certificate's **SHA256** fingerprint printed by `keytool`. Keep the keystore and password out of Git and chat. The tagged workflow signs the APK with those credentials and verifies the fingerprint before uploading the APK and its SHA-256 checksum. After the branch build and install smoke test pass, an `android-v*` tag runs the signed prerelease job. Upstream version tags continue to identify the original desktop source.
 
 ## Provenance and verification
 

@@ -1,6 +1,6 @@
 # Generals Vanguard Android developer guide
 
-Generals Vanguard Android is a native ARM64 port of the Vanguard 0.9.93 Zero Hour engine. It packages an Android launcher, SDL3 and the game runtime. The player supplies their own Zero Hour data. The optional Zero Hour Earth module adds a second engine and an embedded terrain generator in the same Android app.
+Generals Vanguard Android is a native ARM64 port of the Vanguard Zero Hour engine. It packages an Android launcher, SDL3 and the game runtime. The player supplies their own Zero Hour data. The optional Zero Hour Earth module adds a second engine and an embedded terrain generator in the same Android app.
 
 ## Project layout
 
@@ -12,7 +12,7 @@ Generals Vanguard Android is a native ARM64 port of the Vanguard 0.9.93 Zero Hou
 | `android/renderer/d3d8gles/` | D3D8 compatibility layer for OpenGL ES and ANGLE. `references/fbraz3-dxvk/` supplies native D3D8 headers. `Patches/dxvk-android-*.patch` adapts the Vulkan backend. |
 | `android/openworld/` | Optional module, read-only upstream pins, compatibility patches, Python integration, separate engine build and launcher source variants. [Open World build guide](../../android/openworld/README.md) |
 | `scripts/build/android/` | NDK, DXVK, APK, signing and verification tools. `android/upstream.txt` records the reviewed SimID for the standard engine. |
-| `.github/workflows/` and `scripts/test/` | CI builds, upstream sync, install smoke testing, renderer checks and custom map import tests. |
+| `.github/workflows/` and `scripts/test/` | CI builds, scheduled upstream candidates, install smoke testing, renderer checks and custom map import tests. |
 
 ## Data layout and map import
 

@@ -4,6 +4,9 @@ This module integrates Open World into the Android port. `prepare.py` reads the 
 
 ## Build and update
 
+The optional Open World APK from preview 38 used its pinned 0.9.93-era engine bundle. The standard APK now tracks Vanguard 0.9.94. Verify the optional engine against a new Android base before publishing an Open World APK. The [preview release](https://github.com/24freerider/GeneralsVanguard-Android/releases/tag/android-preview-0.9.93.38) links to the source bundle matching the older optional APK.
+
+
 1. Set `revision` in [upstream.json](upstream.json) to the full commit ID of the desired Open World release. Use `--revision COMMIT` to try an update before recording it. The script reads the matching engine commit from the mod's `engine` submodule pointer.
 2. With Python 3.12 or later, run `python3 android/openworld/prepare.py build/openworld-next`. The bundle contains `versions.json`, the Python sources and an engine patch against the selected Android commit. The preparation step stops on a new merge conflict or protocol change. Review and update the affected patch in `patches/`. Update the optional artwork release URL, byte length and SHA-256 when the revision needs a new set of companion graphics.
 3. Run `android/openworld/build-engine.sh build/openworld-next` with the same SDK, NDK and toolchain used for the base port. The script builds `libopenworld.so` in an isolated copy. The regular `libmain.so` and the shared runtime libraries come from the standard Android build.
