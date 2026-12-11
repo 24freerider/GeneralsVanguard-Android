@@ -17,7 +17,7 @@ def upstreamTag = rootProject.file('upstream.txt').getText('UTF-8') =~ /(?m)^ups
 if (!upstreamTag.find()) {
     throw new GradleException('android/upstream.txt must record a stable Vanguard version.')
 }
-def defaultVersionName = "${upstreamTag.group(1)}-android.1"
+def defaultVersionName = upstreamTag.group(1) + '-android.1'
 
 android {
     namespace 'org.generalsvanguard.android'
