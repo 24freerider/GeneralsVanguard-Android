@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-arm64-${{ github.ref }}
+  group: android-arm64-${{ github.ref }}-${{ (github.event_name == 'schedule' || inputs.follow_upstream) && 'upstream' || 'build' }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
@@ -179,11 +179,9 @@ jobs:
         run: |
           sha256sum GeneralsVanguard-arm64.apk > GeneralsVanguard-arm64.apk.sha256
           upstream=$(awk '$1=="upstream_tag"{print $2}' android/upstream.txt)
-          data=$(awk '$1=="required" || $1=="optional" {print "- `" $3 "`"}' gxartifacts.txt)
           notes="Native ARM64 build of Generals Vanguard ${upstream}. Requires your own Zero Hour game data.
 
-          To play online with desktop players, add the Vanguard ${upstream} data ZIPs (long-press the app icon, Vanguard data):
-          ${data}
+          In the launcher, open Vanguard data, choose Check for updates, and download and install the data update. Use the same Vanguard release and data on both devices.
 
           See docs/BUILD/ANDROID.md at this tag for installation, source and verification limits."
           gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
