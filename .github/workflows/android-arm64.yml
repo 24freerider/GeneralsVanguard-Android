@@ -28,7 +28,7 @@ jobs:
     outputs:
       tag: ${{ steps.upstream.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: github.event_name == 'schedule' || inputs.follow_upstream
         with:
           persist-credentials: false
@@ -51,7 +51,7 @@ jobs:
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: ${{ needs.check-upstream.outputs.tag != '' && '0' || '1' }}
           persist-credentials: false
@@ -85,14 +85,14 @@ jobs:
         run: |
           git submodule update --init references/fbraz3-dxvk
           git -C references/fbraz3-dxvk submodule update --init include/native/directx include/vulkan include/spirv
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.10.2'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: ''
       - name: Install build tools
@@ -116,18 +116,18 @@ jobs:
             export VANGUARD_VERSION_NAME="${GITHUB_REF_NAME#android-v}"
           fi
           scripts/build/android/build-apk.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: GeneralsVanguard-arm64
           path: build/android-arm64/GeneralsVanguard-arm64.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: startsWith(github.ref, 'refs/tags/android-v')
         with:
           name: GeneralsVanguard-arm64-unsigned
           path: build/android-arm64/GeneralsVanguard-arm64-unsigned.apk
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-build-logs
@@ -145,18 +145,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: ''
       - run: sdkmanager 'ndk;27.2.12479018' 'build-tools;35.0.0'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: GeneralsVanguard-arm64-unsigned
       - name: Sign release APK
