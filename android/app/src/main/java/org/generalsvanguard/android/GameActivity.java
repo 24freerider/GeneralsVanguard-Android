@@ -15,6 +15,7 @@ import android.widget.Button;
 import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,11 +55,11 @@ public final class GameActivity extends SDLActivity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(log);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.diagnostic_window)
-            .setView(scroll).setPositiveButton(android.R.string.ok, null).show();
+            .setView(scroll).setPositiveButton(R.string.action_ok, null).show();
         new Thread(() -> {
             String tail;
             try {
-                tail = Diagnostics.gameLogTail(this, 16 * 1024);
+                tail = Diagnostics.gameLogTail(this, 16 * 1024, openWorld());
             } catch (IOException error) {
                 tail = getString(R.string.game_log_unavailable);
             }
@@ -155,9 +156,39 @@ public final class GameActivity extends SDLActivity {
         return GameSettings.arguments(this);
     }
 
+    private boolean openWorld() {
+        return OpenWorldRuntime.BUNDLED && getIntent().getBooleanExtra(OpenWorld.EXTRA_ENABLED, false);
+    }
+
+    @Override
+    protected void main() {
+        if (!openWorld()) {
+            super.main();
+            return;
+        }
+        try {
+            OpenWorldRuntime.start(this);
+        } catch (IOException | RuntimeException error) {
+            android.util.Log.e("Vanguard", "Could not start Open World", error);
+            runOnUiThread(() -> {
+                Toast.makeText(this, R.string.open_world_start_failed, Toast.LENGTH_LONG).show();
+                finish();
+                // Open World has already loaded its engine into this isolated process.
+                android.os.Process.killProcess(android.os.Process.myPid());
+            });
+            return;
+        }
+        try {
+            nativeSetenv("VANGUARD_OPENWORLD_DIR", OpenWorld.directory(this).toString());
+            super.main();
+        } finally {
+            OpenWorldRuntime.stop();
+        }
+    }
+
     @Override
     protected String[] getLibraries() {
-        return new String[] {"SDL3", "main"};
+        return new String[] {"SDL3", openWorld() ? OpenWorld.LIBRARY : "main"};
     }
 
     @Override

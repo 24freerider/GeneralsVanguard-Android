@@ -139,4 +139,38 @@
     <string name="debug_menu_note">A floating button in the game that opens the Vanguard debug overlay: stats, player panel, camera tuning. Cheats only where the game allows them (not in online matches).</string>
     <string name="one_pan">One finger scrolls the map</string>
     <string name="one_pan_note">Drag one finger to move the camera. Tap = select or command, hold then drag = selection box, pinch with two fingers = zoom, quick two-finger tap = right click. Off: drag draws the selection box, hold = right click, three fingers scroll. S Pen works as a mouse: tip = left click, side button = right click.</string>
+    <string name="open_world">Open World</string>
+    <string name="open_world_note">Use Open World the next time you start the game. New areas download as you explore.</string>
+    <string name="open_world_start_failed">Open World could not start. Turn it off in the launcher to play Zero Hour.</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+    <string name="browse_data">Browse Data</string>
+    <string name="data_private_note">Browse files in the app’s private storage. Select a file to see its location or save a copy.</string>
+    <string name="data_game_files">Installed Game Data</string>
+    <string name="data_vanguard_files">Installed Vanguard Packs</string>
+    <string name="data_custom_maps">Zero Hour Custom Maps</string>
+    <string name="data_world_custom_maps">Open World Custom Maps</string>
+    <string name="data_world_maps">Open World Generated Maps</string>
+    <string name="data_world_cache">Open World Cache</string>
+    <string name="data_world_cache_note">To use cached terrain, reopen the same place in World Exploration. Generated maps are used by that mode.</string>
+    <string name="data_copy_path">Copy Path</string>
+    <string name="data_path_copied">Path copied.</string>
+    <string name="data_up">Up One Level</string>
+    <string name="data_loading">Reading folder…</string>
+    <string name="data_unreadable">Could not read the file or folder.</string>
+    <string name="data_empty">This folder has no files yet.</string>
+    <string name="data_previous">Previous Page</string>
+    <string name="data_next">Next Page</string>
+    <string name="data_save_copy">Save a Copy</string>
+    <string name="data_exporting">Saving a copy…</string>
+    <string name="data_exported">Copy saved.</string>
+    <string name="data_import_map_files">Import Map or ZIP</string>
+    <string name="data_import_map_folder">Import Map Folder</string>
+    <string name="data_map_note">After import, open Skirmish and select Custom Maps. Import a ZIP or folder to keep map settings and previews.</string>
+    <string name="data_map_importing">Importing maps…</string>
+    <string name="data_operation_failed">The operation failed. %1$s</string>
+    <plurals name="data_maps_imported">
+        <item quantity="one">Imported %d map.</item>
+        <item quantity="other">Imported %d maps.</item>
+    </plurals>
 </resources>

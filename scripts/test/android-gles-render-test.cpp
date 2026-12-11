@@ -307,7 +307,39 @@ int main()
     device->EndScene();
     pixel("Heat distortion copies the top of the scene", 20, 12, {0, 0, 255});
     pixel("Heat distortion copies the bottom of the scene", 20, 52, {0, 255, 0});
+
+    // Render2D sends XYZ clip-space vertices. Two adjacent two-pixel tiles
+    // should stay blue even though the next texel in the atlas is red.
+    auto *buttonAtlas = texture(D3DFMT_A8R8G8B8, 4, 1);
+    assert(SUCCEEDED(buttonAtlas->LockRect(0, &locked, nullptr, 0)));
+    const uint32_t buttonTexels[] = {0xffff0000, 0xff0000ff, 0xff0000ff, 0xffff0000};
+    std::memcpy(locked.pBits, buttonTexels, sizeof(buttonTexels));
+    assert(SUCCEEDED(buttonAtlas->UnlockRect(0)));
+    device->SetVertexShader(D3DFVF_XYZ | D3DFVF_TEX1);
+    device->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    device->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    device->SetTexture(0, buttonAtlas);
+    device->BeginScene();
+    const auto drawButtonTile = [](float x, float y, float offset) {
+        struct Vertex { float x, y, z, u, v; };
+        const float left = (x + offset) * (2.0f / 80.0f) - 1.0f;
+        const float right = left + 4.0f / 80.0f;
+        const float top = 1.0f - (y + offset) * (2.0f / 64.0f);
+        const float bottom = top - 8.0f / 64.0f;
+        const Vertex tile[] = {{left, top, 0.5f, 0.25f, 0.0f}, {right, top, 0.5f, 0.75f, 0.0f},
+                               {left, bottom, 0.5f, 0.25f, 1.0f}, {right, bottom, 0.5f, 0.75f, 1.0f}};
+        assert(SUCCEEDED(device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, tile, sizeof(Vertex))));
+    };
+    drawButtonTile(8, 8, -0.5f);
+    drawButtonTile(10, 8, -0.5f);
+    drawButtonTile(8, 16, 0.0f);
+    drawButtonTile(10, 16, 0.0f);
+    device->EndScene();
+    pixel("D3D half-pixel bias leaks the adjacent atlas color in GLES", 9, 9, {128, 0, 128});
+    pixel("GLES button tile stays blue on the left of the seam", 9, 17, {0, 0, 255});
+    pixel("GLES button tile stays blue on the right of the seam", 10, 17, {0, 0, 255});
     device->SetTexture(0, nullptr);
+    buttonAtlas->Release();
     heatSurface->Release();
     heatBackground->Release();
     smallDepth->Release();

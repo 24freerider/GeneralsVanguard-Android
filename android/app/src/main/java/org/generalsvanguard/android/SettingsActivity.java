@@ -224,7 +224,7 @@ public final class SettingsActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(R.string.dxvk_config).setView(editor)
             .setPositiveButton(R.string.save, (d, w) -> writeDxvkConfig(config, editor.getText().toString()))
             .setNeutralButton(R.string.reset, (d, w) -> writeDxvkConfig(config, ""))
-            .setNegativeButton(android.R.string.cancel, null).show();
+            .setNegativeButton(R.string.action_cancel, null).show();
     }
 
     private void writeDxvkConfig(Path config, String contents) {
@@ -265,7 +265,7 @@ public final class SettingsActivity extends Activity {
                             .putExtra(Intent.EXTRA_TEXT, report);
                         startActivity(Intent.createChooser(send, getString(R.string.share_diagnostics)));
                     })
-                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNegativeButton(R.string.action_cancel, null)
                     .show();
             });
         }, "diagnostics").start();

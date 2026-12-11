@@ -837,6 +837,7 @@ public:
 	static const char *Create8OverrideReason;
 	static bool Create8OverrideUsesD3D9;
 #ifdef __ANDROID__
+	static bool Is_Android_GLES() { return Create8Override != nullptr && !Create8OverrideUsesD3D9; }
 	static void Set_Android_Virtual_Backbuffer(bool (*configure)(int, int));
 #endif
 	// GeneralsX: compatibility graphics' crash marker (WinMain gxDeviceStage, GXD3DBackend.h): stage 0 just before Init brings

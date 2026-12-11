@@ -17,7 +17,7 @@ final class GameFolderImporter {
         Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE
     };
 
-    private static final class Entry {
+    static final class Entry {
         final String id;
         final String name;
         final boolean directory;
@@ -42,7 +42,7 @@ final class GameFolderImporter {
             staging -> copyEntries(resolver, tree, entries, staging));
     }
 
-    private static List<Entry> listEntries(ContentResolver resolver, Uri tree, String parentId)
+    static List<Entry> listEntries(ContentResolver resolver, Uri tree, String parentId)
             throws IOException {
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
         List<Entry> entries = new ArrayList<>();

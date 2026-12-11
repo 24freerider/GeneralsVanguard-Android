@@ -38,10 +38,18 @@ final class GameDataImporter {
 
     static final String IMPORT_LOG = ".vanguard-zips.txt";
 
+    static Path vanguardDirectory(Path data) {
+        try {
+            return existingChild(data, "GeneralsXPatch");
+        } catch (IOException error) {
+            return data.resolve("GeneralsXPatch");
+        }
+    }
+
     /** TRUE when GameData holds a GeneralsXPatch folder (any letter case) with a .big archive. */
     static boolean hasVanguardData(Path data) {
         try {
-            Path patch = existingChild(data, "GeneralsXPatch");
+            Path patch = vanguardDirectory(data);
             if (!Files.isDirectory(patch)) {
                 return false;
             }

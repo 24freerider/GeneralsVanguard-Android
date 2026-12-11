@@ -6,7 +6,7 @@ This port builds the Zero Hour engine as an Android `arm64-v8a` APK using the ND
 
 1. Download `GeneralsVanguard-arm64.apk` from [Android releases](https://github.com/24freerider/GeneralsVanguard-Android/releases). The [Android Actions workflow](https://github.com/24freerider/GeneralsVanguard-Android/actions/workflows/android-arm64.yml) also provides debug-signed APKs for testing. A release update requires a matching signing key.
 2. On your computer, prepare a copy of your own *Command & Conquer: Generals — Zero Hour* data. The folder should directly contain `INIZH.big`, the other retail BIG archives and any loose `Data/` files. For Vanguard multiplayer, use the data from your matched desktop installation, including its `GeneralsXPatch/` and its loose simulation overrides. If the desktop layout has a separate patch folder, copy it inside the folder prepared for Android. Keep only one copy of each patch archive.
-3. Copy the folder to the phone, or ZIP its **contents** with `INIZH.big` at the archive root. Install and open the APK. Choose **Import folder** or **Import game data**. Android copies the selected files into private app storage and opens the game when import finishes.
+3. Copy the folder to the phone, or ZIP its **contents** with `INIZH.big` at the archive root. Install and open the APK. Choose **Import Zero Hour folder** or **Import game data (ZIP)**. When the copy to private app storage finishes, select **Play** in the launcher.
 4. To add or update Vanguard data later, long-press the app icon and choose **Vanguard data** (see Multiplayer below). To replace the whole import, clear the app's storage in Android Settings and import again; that also removes the private profile, saves, and settings.
 
 The APK contains the engine, native libraries and license notices. Keep your personal data import private. The original source license and credits are in [LICENSE.md](../../LICENSE.md), [SOURCE.md](../../SOURCE.md) and [THIRD_PARTY_NOTICES.txt](../../THIRD_PARTY_NOTICES.txt).
@@ -31,9 +31,15 @@ The Join Failed dialog names the field that differs. `source DIFFERS` means the 
 
 ## Keeping Vanguard ZIPs on the phone
 
-In **Vanguard data**, tap **Choose ZIP storage folder** and create a folder such as `Documents/Vanguard`. Tap **Install data** after the manifest check. The app checks this folder for each missing ZIP and downloads only missing or invalid ones. It saves each verified download under a name containing its signed hash. You can also put matching publisher ZIPs with their original filenames into that folder. Keep them as ZIP files.
+In **Vanguard data**, use **Choose Vanguard download folder** to select a folder such as `Documents/Vanguard`. Tap **Download Vanguard ZIPs** to fetch missing archives, then use **Load Vanguard data from folder** to install them. Verified downloads use filenames containing their signed hash. You can also put matching publisher ZIPs with their original filenames into that folder.
 
-Saved ZIPs are in your documents and survive an uninstall. After reinstalling, grant access to the same folder and import your own Zero Hour files again. The app needs the small signed manifest to verify the saved ZIPs. If a debug APK uses a different signing key, Android requires an uninstall and the private profile, saves and base game import need to be restored separately. Old publisher ZIPs in your documents can be removed in your file manager. Files added using **Add Vanguard data ZIP** are merged directly into the game data.
+Saved ZIPs are in your documents and survive an uninstall. After reinstalling, grant access to the same folder and import your own Zero Hour files again. The app needs the small signed manifest to verify the saved ZIPs. If a debug APK uses a different signing key, Android requires an uninstall and the private profile, saves and base game import need to be restored separately. Old publisher ZIPs in your documents can be removed in your file manager. **Import Vanguard ZIP files** merges the selected archives directly into the game data.
+
+## Browse installed data and import maps
+
+Open **Browse Data** in the launcher to see the locations of the installed base files and Vanguard packs. Tapping a file shows its path and size and lets you save a copy through Android’s picker.
+
+Under **Zero Hour Custom Maps**, use **Import Map or ZIP** or **Import Map Folder**. Pick a ZIP or folder to keep companions such as `map.ini` and preview textures. In the game, choose **Skirmish → Custom Maps**. Open World has a separate custom map location when the module is bundled. [Android architecture and developer guide](ANDROID-ARCHITECTURE.md)
 
 ## Following upstream releases
 
@@ -57,7 +63,7 @@ The build produces a debug-signed `build/android-arm64/GeneralsVanguard-arm64.ap
 
 The repository owner creates and backs up one PKCS12 key using alias `vanguard-android`. Use the same key for each official release.
 
-On a trusted Linux terminal or GitHub Codespace, sign in with GitHub CLI as the repository owner and run `scripts/build/android/setup-signing.sh`. It generates a key outside the repo, sets the two Actions secrets and certificate fingerprint, and refuses to replace an existing release signing identity. Back up both files listed by the script before deleting the environment. In Codespaces, run **Android: Nastavit podpis vydania** from **Tasks: Run Task** to do the same setup without pasting a command into the terminal. The manual setup below is also available.
+On a trusted Linux terminal or GitHub Codespace, sign in with GitHub CLI as the repository owner and run `scripts/build/android/setup-signing.sh`. It generates a key outside the repo, sets the two Actions secrets and certificate fingerprint, and refuses to replace an existing release signing identity. Back up both files listed by the script before deleting the environment. In Codespaces, run **Android: Set Up Release Signing** from **Tasks: Run Task** to do the same setup without pasting a command into the terminal. The manual setup below is also available.
 
 ```sh
 keytool -genkeypair -keystore vanguard-android.p12 -storetype PKCS12 \

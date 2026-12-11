@@ -1,3 +1,11 @@
+buildscript {
+    if (project.findProperty('vanguardOpenWorldBundle') != null &&
+            project.findProperty('vanguardEnableOpenWorld') != 'false') {
+        repositories { mavenCentral() }
+        dependencies { classpath 'com.chaquo.python:gradle:17.2.0' }
+    }
+}
+
 plugins {
     id 'com.android.application' version '8.8.2'
 }
@@ -29,6 +37,8 @@ android {
         }
     }
 }
+
+apply from: rootProject.file('openworld/launcher.gradle')
 
 tasks.named('preBuild') {
     doFirst {

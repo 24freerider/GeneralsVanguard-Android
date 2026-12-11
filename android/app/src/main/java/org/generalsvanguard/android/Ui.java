@@ -117,6 +117,10 @@ final class Ui {
 
     /** primary: the filled gold button; otherwise an outlined one. */
     static Button button(Activity a, LinearLayout parent, int text, boolean primary, View.OnClickListener l) {
+        return button(a, parent, a.getText(text), primary, l);
+    }
+
+    static Button button(Activity a, LinearLayout parent, CharSequence text, boolean primary, View.OnClickListener l) {
         Button b = new Button(a);
         b.setText(text);
         b.setAllCaps(false);

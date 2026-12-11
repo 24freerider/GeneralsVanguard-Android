@@ -74,6 +74,9 @@ public final class SetupActivity extends Activity {
         status = Ui.text(this, home, 15, Ui.TEXT);
         play = Ui.button(this, home, R.string.play, true, v -> openGame());
         playOffline = Ui.button(this, home, R.string.play_offline, false, v -> openGame());
+        OpenWorld.addToggle(this, home);
+        Ui.button(this, home, R.string.browse_data, false,
+            v -> startActivity(new Intent(this, BrowseDataActivity.class)));
         Ui.button(this, home, R.string.settings, false,
             v -> startActivity(new Intent(this, SettingsActivity.class)));
 
@@ -295,14 +298,16 @@ public final class SetupActivity extends Activity {
 
     private void openGame() {
         boolean diagnosticsEnabled = Diagnostics.windowEnabled(this);
+        boolean openWorld = OpenWorld.enabled(this);
         int renderer = GameSettings.renderer(this);
         int[] overrides = Diagnostics.graphicsOverrides(this);
         if (!gameRunning()) {
-            Diagnostics.startSession(this, diagnosticsEnabled, renderer, overrides);
+            Diagnostics.startSession(this, diagnosticsEnabled, renderer, overrides, openWorld);
         }
         Intent game = new Intent(this, GameActivity.class)
             .putExtra(Diagnostics.EXTRA_WINDOW, diagnosticsEnabled)
             .putExtra(GameActivity.EXTRA_RENDERER, renderer)
+            .putExtra(OpenWorld.EXTRA_ENABLED, openWorld)
             .putExtra(Diagnostics.EXTRA_GRAPHICS, overrides)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         // Keep this activity below the isolated game process. The game exits

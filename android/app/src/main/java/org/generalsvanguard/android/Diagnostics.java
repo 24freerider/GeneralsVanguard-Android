@@ -59,9 +59,10 @@ final class Diagnostics {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(EXTRA_WINDOW, false);
     }
 
-    static void startSession(Context context, boolean enabled, int renderer, int[] values) {
+    static void startSession(Context context, boolean enabled, int renderer, int[] values, boolean openWorld) {
         SharedPreferences.Editor edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
         edit.putLong(SESSION_START, enabled ? System.currentTimeMillis() : 0L);
+        edit.putBoolean(OpenWorld.EXTRA_ENABLED, openWorld);
         if (enabled) {
             edit.putString(SESSION_GRAPHICS, graphicsSummary(context, renderer, values));
         } else {
@@ -104,8 +105,14 @@ final class Diagnostics {
         return text.toString();
     }
 
-    private static Path gameLog(Context context) {
-        return context.getFilesDir().toPath().resolve("Profile").resolve("generals-stderr.log");
+    private static boolean lastSessionOpenWorld(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(OpenWorld.EXTRA_ENABLED, false);
+    }
+
+    private static Path profile(Context context, boolean openWorld) {
+        return openWorld ? OpenWorld.directory(context).resolve("Profile")
+                         : GameSettings.optionsFile(context).getParent();
     }
 
     static boolean hasSessionLog(Context context) {
@@ -114,15 +121,15 @@ final class Diagnostics {
             return false;
         }
         try {
-            Path file = gameLog(context);
+            Path file = profile(context, lastSessionOpenWorld(context)).resolve("generals-stderr.log");
             return Files.getLastModifiedTime(file).toMillis() >= start && Files.size(file) > 0;
         } catch (IOException ignored) {
             return false;
         }
     }
 
-    static String gameLogTail(Context context, int limit) throws IOException {
-        return readTail(gameLog(context), limit);
+    static String gameLogTail(Context context, int limit, boolean openWorld) throws IOException {
+        return readTail(profile(context, openWorld).resolve("generals-stderr.log"), limit);
     }
 
     static void copyLastGameLog(Context context) {
@@ -130,7 +137,7 @@ final class Diagnostics {
             if (hasSessionLog(context)) {
                 String graphics = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .getString(SESSION_GRAPHICS, "");
-                copy(context, R.string.copy_game_log, graphics + "\n" + gameLogTail(context, 96 * 1024));
+                copy(context, R.string.copy_game_log, graphics + "\n" + gameLogTail(context, 96 * 1024, lastSessionOpenWorld(context)));
                 Toast.makeText(context, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -166,9 +173,8 @@ final class Diagnostics {
         out.append("Frame-rate setting: ").append(GameSettings.fpsLimit(context)).append('\n');
 
         out.append("\n--- Options.ini ---\n");
-        appendFile(out, GameSettings.optionsFile(context), 16 * 1024);
-
-        Path profile = context.getFilesDir().toPath().resolve("Profile");
+        Path profile = profile(context, lastSessionOpenWorld(context));
+        appendFile(out, profile.resolve("Options.ini"), 16 * 1024);
         try (Stream<Path> files = Files.walk(profile, 2)) {
             files.filter(p -> p.getFileName().toString().endsWith(".log")).forEach(p -> {
                 out.append("\n--- ").append(profile.relativize(p)).append(" ---\n");

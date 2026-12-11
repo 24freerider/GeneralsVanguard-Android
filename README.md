@@ -217,3 +217,5 @@ A report that can be acted on includes:
 
 This repository is a snapshot per release, not where development happens, so a pull request cannot be merged here as
 it is. Changes that are taken are applied in development and appear in a later release and its source tag.
+
+See the [Android architecture and developer guide](docs/BUILD/ANDROID-ARCHITECTURE.md) for the launcher, map imports, optional Open World module and the device validation checklist.

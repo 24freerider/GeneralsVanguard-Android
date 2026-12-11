@@ -1,4 +1,6 @@
-# Generals Vanguard Android: handoff notes
+# Generals Vanguard Android: early development notes
+
+See the [current Android developer guide](ANDROID-ARCHITECTURE.md) for the launcher, renderer choices, Open World and verification. The notes below record the early bring-up and the issues seen in those builds.
 
 The state of the port as of 9 Dec 2026, for whoever continues it. Branch: `claude/android-crossplay-sync`.
 Last good APK: Actions run 48246856770 (build + emulator smoke test passed, SimID pinned).
