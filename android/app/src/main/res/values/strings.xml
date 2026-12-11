@@ -1,5 +1,20 @@
 <resources>
     <string name="app_name">Generals Vanguard</string>
+    <string name="app_update_check">Check for updates</string>
+    <string name="app_update_title">App updates</string>
+    <string name="app_update_installed">Installed version %1$s</string>
+    <string name="app_update_checking">Checking for a newer Android app…</string>
+    <string name="app_update_current">This app is up to date.</string>
+    <string name="app_update_no_channel">No published updates are available for this edition and signing certificate.</string>
+    <string name="app_update_available">Version %1$s is available (%2$s).</string>
+    <string name="app_update_download">Download update</string>
+    <string name="app_update_downloading">Downloading update… %1$d%%</string>
+    <string name="app_update_failed">Could not check or download the update. Try again.</string>
+    <string name="app_update_invalid">The download failed verification. Download it again.</string>
+    <string name="app_update_permission">Allow installs from this app in Android Settings to continue.</string>
+    <string name="app_update_install">Install update</string>
+    <string name="app_update_ready">Update verified. Finish the installation in Android.</string>
+    <string name="app_update_installer_failed">Could not open the Android package installer.</string>
     <string name="step1">Zero Hour game files</string>
     <string name="step1_done">Zero Hour game files imported</string>
     <string name="tagline">Command &amp; Conquer Generals Zero Hour, with Vanguard online play</string>

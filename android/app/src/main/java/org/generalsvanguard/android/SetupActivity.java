@@ -75,6 +75,8 @@ public final class SetupActivity extends Activity {
         play = Ui.button(this, home, R.string.play, true, v -> openGame());
         playOffline = Ui.button(this, home, R.string.play_offline, false, v -> openGame());
         OpenWorld.addToggle(this, home);
+        Ui.button(this, home, R.string.app_update_check, false,
+            v -> startActivity(new Intent(this, AppUpdatesActivity.class)));
         Ui.button(this, home, R.string.browse_data, false,
             v -> startActivity(new Intent(this, BrowseDataActivity.class)));
         Ui.button(this, home, R.string.settings, false,
