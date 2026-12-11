@@ -34,9 +34,12 @@ public final class SetupActivity extends Activity {
     private static final int PICK_VANGUARD_PACKS = 4;
     private static final int PICK_PACKS_TO_LOAD = 5;
     private static final int PICK_PACKS_TO_DOWNLOAD = 6;
+    private static final int PICK_PACKS_TO_UPDATE = 7;
     private static final int READ_FOLDER = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static final int WRITE_FOLDER = Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static final String PACK_FOLDER = "vanguard-pack-folder";
+
+    private enum PackAction { DOWNLOAD, INSTALL, UPDATE }
 
     private Thread importer;
     private TextView status;
@@ -45,6 +48,10 @@ public final class SetupActivity extends Activity {
     private Button update;
     private Button play;
     private Button download;
+    private Button checkData;
+    private Button installData;
+    private boolean checkingData;
+    private boolean dataUpdateAvailable;
     private Button packFolder;
     private Button loadPacks;
     private TextView packFolderLocation;
@@ -75,8 +82,6 @@ public final class SetupActivity extends Activity {
         play = Ui.button(this, home, R.string.play, true, v -> openGame());
         playOffline = Ui.button(this, home, R.string.play_offline, false, v -> openGame());
         OpenWorld.addToggle(this, home);
-        Ui.button(this, home, R.string.app_update_check, false,
-            v -> startActivity(new Intent(this, AppUpdatesActivity.class)));
         Ui.button(this, home, R.string.browse_data, false,
             v -> startActivity(new Intent(this, BrowseDataActivity.class)));
         Ui.button(this, home, R.string.settings, false,
@@ -104,9 +109,12 @@ public final class SetupActivity extends Activity {
         packFolderLocation = Ui.text(this, two, 13, Ui.MUTED);
         packStatus = Ui.text(this, two, 14, Ui.TEXT);
         packStatus.setVisibility(View.GONE);
+        checkData = Ui.button(this, two, R.string.check_data_updates, false, v -> checkDataUpdates(true));
+        installData = Ui.button(this, two, R.string.install_data_update, true,
+            v -> runPackAction(PackAction.UPDATE));
         packFolder = Ui.button(this, two, R.string.pack_folder, false, v -> choosePackFolder(PICK_VANGUARD_PACKS));
-        download = Ui.button(this, two, R.string.download_data, false, v -> runPackAction(false));
-        loadPacks = Ui.button(this, two, R.string.pack_install, false, v -> runPackAction(true));
+        download = Ui.button(this, two, R.string.download_data, false, v -> runPackAction(PackAction.DOWNLOAD));
+        loadPacks = Ui.button(this, two, R.string.pack_install, false, v -> runPackAction(PackAction.INSTALL));
         update = Ui.button(this, two, R.string.update_data, false, v -> choosePackZips(packFolderUri()));
 
         showStatus(null);
@@ -114,6 +122,8 @@ public final class SetupActivity extends Activity {
             openGame();
         } else if (!shared.isEmpty()) {
             startImport(PICK_UPDATE, shared);
+        } else if (ready && state == null && Intent.ACTION_MAIN.equals(intent.getAction())) {
+            checkDataUpdates(false);
         }
     }
 
@@ -171,45 +181,85 @@ public final class SetupActivity extends Activity {
         return 0;
     }
 
-    private void runPackAction(boolean install) {
+    private void checkDataUpdates(boolean manual) {
+        if (checkingData || importer != null) return;
+        checkingData = true;
+        dataUpdateAvailable = false;
+        showStatus(null);
+        if (manual) showPackStatus(getString(R.string.checking));
+        new Thread(() -> {
+            boolean needsUpdate = false;
+            String message = null;
+            try {
+                VanguardDownloader.Manifest manifest = VanguardDownloader.fetchManifest(15000);
+                needsUpdate = !VanguardInstalledPacks.missing(dataDir(), manifest).isEmpty()
+                    || VanguardInstalledPacks.pending(dataDir());
+                if (needsUpdate) {
+                    message = getString(R.string.data_update_available);
+                } else if (manual) {
+                    message = getString(R.string.download_current);
+                }
+            } catch (IOException | RuntimeException error) {
+                Log.w("Vanguard", "Vanguard data update check failed", error);
+                if (manual) message = getString(R.string.data_check_failed, error.getLocalizedMessage());
+            }
+            boolean result = needsUpdate;
+            String statusMessage = message;
+            runOnUiThread(() -> {
+                checkingData = false;
+                if (isFinishing() || isDestroyed() || importer != null) return;
+                dataUpdateAvailable = result;
+                showStatus(null);
+                if (statusMessage != null) showPackStatus(statusMessage);
+            });
+        }, "vanguard-data-check").start();
+    }
+
+    private void runPackAction(PackAction action) {
         if (importer != null) {
             return;
         }
         String folder = packFolderUri();
-        int requiredAccess = install ? READ_FOLDER : READ_FOLDER | WRITE_FOLDER;
+        int requiredAccess = action == PackAction.INSTALL ? READ_FOLDER : READ_FOLDER | WRITE_FOLDER;
         if (folder == null || (folderAccess(Uri.parse(folder)) & requiredAccess) != requiredAccess) {
-            choosePackFolder(install ? PICK_PACKS_TO_LOAD : PICK_PACKS_TO_DOWNLOAD);
+            choosePackFolder(action == PackAction.INSTALL ? PICK_PACKS_TO_LOAD :
+                action == PackAction.UPDATE ? PICK_PACKS_TO_UPDATE : PICK_PACKS_TO_DOWNLOAD);
             return;
         }
         importer = new Thread(() -> {
             String message;
+            boolean installed = false;
             try {
                 VanguardPackStorage archive = new VanguardPackStorage(getContentResolver(), Uri.parse(folder));
-                if (install) {
+                if (action == PackAction.INSTALL) {
                     VanguardDownloader.Manifest manifest = archive.readManifest();
                     message = manifest == null ? null : installPacks(archive, manifest);
+                    installed = manifest != null;
                 } else {
+                    boolean updateAndInstall = action == PackAction.UPDATE;
                     VanguardDownloader.Manifest manifest = VanguardDownloader.fetchManifest(15000);
                     if (manifest.data().isEmpty()) {
                         throw new IOException("The signed Vanguard manifest contains no data packs.");
                     }
-                    for (VanguardDownloader.Artifact item : manifest.data()) {
-                        runOnUiThread(() -> showPackStatus(getString(R.string.pack_verifying, item.name)));
-                        archive.download(manifest, item, (name, done, total) ->
-                            runOnUiThread(() -> showPackStatus(getString(R.string.downloading,
-                                name, done / (1024 * 1024), total / (1024 * 1024)))));
-                    }
+                    List<VanguardDownloader.Artifact> packs = updateAndInstall
+                        ? VanguardInstalledPacks.missing(dataDir(), manifest) : manifest.data();
+                    downloadPacks(archive, manifest, packs);
                     archive.saveManifest(manifest);
-                    message = getString(R.string.download_done, archive.name);
+                    message = updateAndInstall ? installPacks(archive, manifest)
+                        : getString(R.string.download_done, archive.name);
+                    installed = updateAndInstall;
                 }
             } catch (IOException | RuntimeException error) {
                 Log.e("Vanguard", "Vanguard pack action failed", error);
-                message = getString(install ? R.string.import_failed : R.string.download_failed,
+                message = getString(action == PackAction.INSTALL ? R.string.import_failed :
+                    action == PackAction.UPDATE ? R.string.data_update_failed : R.string.download_failed,
                     error.getLocalizedMessage());
             }
             String result = message;
+            boolean applied = installed;
             runOnUiThread(() -> {
                 importer = null;
+                if (applied) dataUpdateAvailable = false;
                 if (!isDestroyed()) {
                     showStatus(null);
                     if (result == null) {
@@ -220,18 +270,25 @@ public final class SetupActivity extends Activity {
                     }
                 }
             });
-        }, install ? "vanguard-pack-install" : "vanguard-pack-download");
-        String starting = getString(install ? R.string.importing : R.string.downloading_start);
+        }, "vanguard-pack-" + action.name().toLowerCase(java.util.Locale.ROOT));
+        String starting = getString(action == PackAction.INSTALL ? R.string.importing : R.string.downloading_start);
         showStatus(null, starting);
         showPackStatus(starting);
         importer.start();
     }
 
+    private void downloadPacks(VanguardPackStorage archive, VanguardDownloader.Manifest manifest,
+                               List<VanguardDownloader.Artifact> packs) throws IOException {
+        for (VanguardDownloader.Artifact item : packs) {
+            runOnUiThread(() -> showPackStatus(getString(R.string.pack_verifying, item.name)));
+            archive.download(manifest, item, (name, done, total) ->
+                runOnUiThread(() -> showPackStatus(getString(R.string.downloading,
+                    name, done / (1024 * 1024), total / (1024 * 1024)))));
+        }
+    }
+
     private String installPacks(VanguardPackStorage archive, VanguardDownloader.Manifest manifest)
             throws IOException {
-        if (manifest.data().isEmpty()) {
-            throw new IOException("The signed Vanguard manifest contains no data packs.");
-        }
         List<VanguardDownloader.Artifact> missing = VanguardInstalledPacks.missing(dataDir(), manifest);
         if (missing.isEmpty() && !VanguardInstalledPacks.pending(dataDir())) {
             return getString(hasGameData() ? R.string.download_current : R.string.packs_need_base);
@@ -350,6 +407,9 @@ public final class SetupActivity extends Activity {
         Ui.enable(update, !busy);
         Ui.enable(download, !busy);
         Ui.enable(loadPacks, !busy);
+        Ui.enable(checkData, !busy && !checkingData);
+        Ui.enable(installData, !busy && !checkingData);
+        installData.setVisibility(dataUpdateAvailable ? View.VISIBLE : View.GONE);
         Ui.enable(packFolder, !busy);
         Ui.enable(play, !busy && ready && vanguard && !pending);
         playOffline.setVisibility(ready && !vanguard ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -363,7 +423,7 @@ public final class SetupActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent result) {
         super.onActivityResult(requestCode, resultCode, result);
         if (requestCode == PICK_VANGUARD_PACKS || requestCode == PICK_PACKS_TO_LOAD
-                || requestCode == PICK_PACKS_TO_DOWNLOAD) {
+                || requestCode == PICK_PACKS_TO_DOWNLOAD || requestCode == PICK_PACKS_TO_UPDATE) {
             if (importer == null && resultCode == RESULT_OK && result != null && result.getData() != null) {
                 handlePackFolder(requestCode, result);
             }
@@ -420,7 +480,8 @@ public final class SetupActivity extends Activity {
         if (request == PICK_VANGUARD_PACKS) {
             showPackStatus(getString(R.string.pack_folder_selected));
         } else {
-            runPackAction(request == PICK_PACKS_TO_LOAD);
+            runPackAction(request == PICK_PACKS_TO_LOAD ? PackAction.INSTALL :
+                request == PICK_PACKS_TO_UPDATE ? PackAction.UPDATE : PackAction.DOWNLOAD);
         }
     }
 

@@ -20,16 +20,20 @@ final class VanguardInstalledPacks {
 
     static List<VanguardDownloader.Artifact> missing(Path data, VanguardDownloader.Manifest manifest)
             throws IOException {
+        List<VanguardDownloader.Artifact> published = manifest.data();
+        if (published.isEmpty()) {
+            throw new IOException("The signed Vanguard manifest contains no data packs.");
+        }
         if (manifest.ordinal < Math.max(GameDataImporter.manifestOrdinal(data), pendingOrdinal(data))) {
             throw new IOException("The published Vanguard manifest is older than the installed update.");
         }
         if (!GameDataImporter.hasVanguardData(data)) {
-            return manifest.data();
+            return published;
         }
         Properties receipts = readReceipts(data);
         List<String> legacy = GameDataImporter.importedZipNames(data);
         List<VanguardDownloader.Artifact> missing = new ArrayList<>();
-        for (VanguardDownloader.Artifact artifact : manifest.data()) {
+        for (VanguardDownloader.Artifact artifact : published) {
             String recorded = receipts.getProperty(artifact.tier());
             // Older APKs saved only filenames. The publisher names each data tier by its content.
             boolean present = recorded == null ? legacy.contains(artifact.name)

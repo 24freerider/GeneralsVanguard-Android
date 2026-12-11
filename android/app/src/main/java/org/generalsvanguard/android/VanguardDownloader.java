@@ -263,6 +263,10 @@ final class VanguardDownloader {
         http.setConnectTimeout(timeoutMs);
         http.setReadTimeout(Math.max(timeoutMs, 30000));
         http.setRequestProperty("User-Agent", "GeneralsVanguard-Android/1");
+        if (MANIFEST_URL.equals(url)) {
+            http.setUseCaches(false);
+            http.setRequestProperty("Cache-Control", "no-cache");
+        }
         int status = http.getResponseCode();
         if (status != 200) {
             http.disconnect();

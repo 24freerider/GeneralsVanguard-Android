@@ -41,17 +41,9 @@ Open **Browse Data** in the launcher to see the locations of the installed base 
 
 Under **Zero Hour Custom Maps**, use **Import Map or ZIP** or **Import Map Folder**. Pick a ZIP or folder to keep companions such as `map.ini` and preview textures. In the game, choose **Skirmish → Custom Maps**. Open World has a separate custom map location when the module is bundled. [Android architecture and developer guide](ANDROID-ARCHITECTURE.md)
 
-## App updates
+## Vanguard data updates
 
-Open **Check for updates** in the launcher to check the Android APK. When a newer version is available, choose **Download update**. On the first sideloaded update, Android may ask you to allow installs from this app. Android then presents its normal installation confirmation. Vanguard data ZIPs still have their own download and import controls.
-
-The Android release workflow updates the public APK feed after the APK is published. Manual releases use the same path:
-
-```sh
-python3 scripts/build/android/publish-update.py --publish "$APK" "$PUBLIC_APK_URL"
-```
-
-Use the already published release asset or immutable tag URL. The feed separates Standard and Open World and uses the signing certificate to keep preview and release builds independent. Its version code must increase on each channel. The launcher checks the published size and SHA-256, then verifies the package ID, version code and signing certificate before passing the APK to Android.
+The launcher checks the signed desktop Vanguard manifest when an existing installation opens the main launcher. Use **Vanguard data → Check for updates** to check on demand. **Download and install data update** downloads the missing or changed ZIPs to the chosen folder, verifies them, and installs them in the same operation. Matching ZIPs already in that folder are reused. The game and Android app can be updated independently.
 
 ## Following upstream releases
 
