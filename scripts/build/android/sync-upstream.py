@@ -2,6 +2,7 @@
 """Move the Android port to a new upstream Generals Vanguard release.
 
   sync-upstream.py --latest          print the newest upstream release tag
+  sync-upstream.py --next            print it only when newer than the tracked tag
   sync-upstream.py --record TAG      after merging TAG, rewrite android/upstream.txt for it
 
 --record computes the tag's tree source id and takes the id of the published desktop binaries
@@ -45,16 +46,21 @@ def published_ids(commit):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--latest", action="store_true")
-    ap.add_argument("--record", metavar="TAG")
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--latest", action="store_true")
+    mode.add_argument("--next", action="store_true")
+    mode.add_argument("--record", metavar="TAG")
     args = ap.parse_args()
     cfg, lines = pin.read_config()
 
-    if args.latest:
-        print(latest(cfg["upstream_repo"]))
+    if args.latest or args.next:
+        tag = latest(cfg["upstream_repo"])
+        current = TAG_RE.fullmatch(cfg["upstream_tag"])
+        if args.next and current is None:
+            ap.error("android/upstream.txt must record a stable Vanguard tag")
+        if args.latest or tuple(map(int, TAG_RE.fullmatch(tag).groups())) > tuple(map(int, current.groups())):
+            print(tag)
         return 0
-    if not args.record:
-        ap.error("give --latest or --record TAG")
 
     commit = pin.git("rev-parse", f"refs/tags/{args.record}^{{commit}}").strip()
     zh, g = pin.tree_digest(commit)

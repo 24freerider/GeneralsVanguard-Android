@@ -2,6 +2,13 @@ name: Android ARM64 APK
 
 on:
   workflow_dispatch:
+    inputs:
+      follow_upstream:
+        description: Check for a newer Vanguard release and build a candidate
+        type: boolean
+        default: false
+  schedule:
+    - cron: '17 */6 * * *'
   pull_request:
   push:
     branches: [main]
@@ -16,20 +23,64 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.upstream.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'schedule' || inputs.follow_upstream
+        with:
+          persist-credentials: false
+      - name: Find a newer Vanguard release
+        id: upstream
+        if: github.event_name == 'schedule' || inputs.follow_upstream
+        run: |
+          next=$(python3 scripts/build/android/sync-upstream.py --next)
+          if [[ -z "$next" ]]; then
+            echo "The Android branch already tracks the newest Vanguard tag."
+          else
+            echo "tag=$next" >> "$GITHUB_OUTPUT"
+            echo "Preparing Android candidate for $next" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build:
+    needs: check-upstream
+    if: (github.event_name != 'schedule' && !inputs.follow_upstream) || needs.check-upstream.outputs.tag != ''
     runs-on: ubuntu-latest
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: ${{ needs.check-upstream.outputs.tag != '' && '0' || '1' }}
           persist-credentials: false
-      - name: Fetch the upstream release for the SimID check
+      - name: Prepare the upstream release and check SimID
+        env:
+          CANDIDATE_TAG: ${{ needs.check-upstream.outputs.tag }}
         run: |
           repo=$(awk '$1=="upstream_repo"{print $2}' android/upstream.txt)
-          tag=$(awk '$1=="upstream_tag"{print $2}' android/upstream.txt)
-          git fetch --no-tags --depth=1 "https://github.com/$repo" "refs/tags/$tag:refs/tags/$tag"
-          python3 scripts/build/android/simid-pin.py --check || echo "::warning::SimID not pinned: this APK cannot join official Vanguard desktop games"
+          tag=${CANDIDATE_TAG:-$(awk '$1=="upstream_tag"{print $2}' android/upstream.txt)}
+          if [[ -n "$CANDIDATE_TAG" ]]; then
+            git fetch --no-tags "https://github.com/$repo" "refs/tags/$tag:refs/tags/$tag"
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git merge --no-edit --no-ff "$tag"
+            python3 scripts/build/android/sync-upstream.py --record "$tag"
+            cp android/upstream.txt android-upstream.log
+          else
+            git fetch --no-tags --depth=1 "https://github.com/$repo" "refs/tags/$tag:refs/tags/$tag"
+          fi
+      - name: Check SimID compatibility
+        run: |
+          if ! python3 scripts/build/android/simid-pin.py --check; then
+            if [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+              echo "::error::Release requires a reviewed SimID configuration"
+              exit 1
+            fi
+            echo "::warning::Desktop cross-play requires a new SimID review"
+            echo "Desktop cross-play requires a new SimID review." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Fetch DXVK headers
         run: |
           git submodule update --init references/fbraz3-dxvk
@@ -55,9 +106,13 @@ jobs:
       - name: Cross-compile Android DXVK
         run: scripts/build/android/build-dxvk.sh > android-dxvk.log 2>&1 || { grep -n -A8 -E 'error:|FAILED:|undefined reference' android-dxvk.log | head -150; tail -40 android-dxvk.log; exit 1; }
       - name: Build and verify APKs
+        env:
+          CANDIDATE_TAG: ${{ needs.check-upstream.outputs.tag }}
         run: |
-          export VANGUARD_VERSION_CODE=$((GITHUB_RUN_NUMBER + 3))
-          if [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
+          export VANGUARD_VERSION_CODE=$((1000000 + GITHUB_RUN_NUMBER))
+          if [[ -n "$CANDIDATE_TAG" ]]; then
+            export VANGUARD_VERSION_NAME="${CANDIDATE_TAG#v}-android-candidate"
+          elif [[ "$GITHUB_REF" == refs/tags/android-v* ]]; then
             export VANGUARD_VERSION_NAME="${GITHUB_REF_NAME#android-v}"
           fi
           scripts/build/android/build-apk.sh
